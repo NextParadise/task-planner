@@ -99,6 +99,24 @@ export function countTaskStats(tree: TaskTreeNode[]): {
   return { total, done };
 }
 
+/** 按显示顺序收集可见节点 id（折叠的子节点不包含） */
+export function getVisibleNodeIds(
+  tree: TaskTreeNode[],
+  expandedIds: Set<string>
+): string[] {
+  const ids: string[] = [];
+  const walk = (nodes: TaskTreeNode[]) => {
+    for (const node of nodes) {
+      ids.push(node.id);
+      if (node.children.length > 0 && expandedIds.has(node.id)) {
+        walk(node.children);
+      }
+    }
+  };
+  walk(tree);
+  return ids;
+}
+
 /** 收集树中所有拥有子节点的节点 id（用于默认全展开） */
 export function collectExpandableIds(tree: TaskTreeNode[]): string[] {
   const ids: string[] = [];

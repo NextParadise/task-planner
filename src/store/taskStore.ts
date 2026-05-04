@@ -10,6 +10,7 @@ interface TaskState {
   currentProjectId: string | null;
   expandedIds: Set<string>;
   editingId: string | null;
+  selectedId: string | null;
   loading: boolean;
 
   loadTree: (projectId: string) => Promise<void>;
@@ -21,6 +22,7 @@ interface TaskState {
   expandAll: () => void;
   collapseAll: () => void;
   setEditingId: (id: string | null) => void;
+  setSelectedId: (id: string | null) => void;
 }
 
 /** 内部辅助：重新从 DB 加载并刷新 state */
@@ -47,6 +49,7 @@ export const useTaskStore = create<TaskState>((set, get) => ({
   currentProjectId: null,
   expandedIds: new Set<string>(),
   editingId: null,
+  selectedId: null,
   loading: false,
 
   loadTree: async (projectId) => {
@@ -138,4 +141,6 @@ export const useTaskStore = create<TaskState>((set, get) => ({
   },
 
   setEditingId: (id) => set({ editingId: id }),
+
+  setSelectedId: (id) => set({ selectedId: id }),
 }));
