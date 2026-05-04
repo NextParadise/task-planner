@@ -4,6 +4,7 @@ import { ArrowLeft, Network } from 'lucide-react';
 import { useProjectStore } from '@/store/projectStore';
 import { useTaskStore } from '@/store/taskStore';
 import { useResourceStore } from '@/store/resourceStore';
+import { useReminderStore } from '@/store/reminderStore';
 import { Button } from '@/components/ui/Button';
 import { ThreeColumnLayout } from '@/components/layout/ThreeColumnLayout';
 import { TaskTree } from '@/components/task/TaskTree';
@@ -17,6 +18,7 @@ export function Project() {
   const { projects, loadProjects } = useProjectStore();
   const { loadTree } = useTaskStore();
   const { loadResources } = useResourceStore();
+  const { refresh: refreshReminders } = useReminderStore();
 
   useEffect(() => {
     loadProjects();
@@ -26,8 +28,9 @@ export function Project() {
     if (id) {
       loadTree(id);
       loadResources(id);
+      refreshReminders(id);
     }
-  }, [id, loadTree, loadResources]);
+  }, [id, loadTree, loadResources, refreshReminders]);
 
   const project = projects.find((p) => p.id === id);
 

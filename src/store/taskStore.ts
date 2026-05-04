@@ -7,6 +7,7 @@ import {
   collectDescendantIds,
 } from '@/utils/treeHelper';
 import * as taskDb from '@/db/taskDb';
+import { useReminderStore } from './reminderStore';
 
 interface TaskState {
   tree: TaskTreeNode[];
@@ -33,6 +34,10 @@ interface TaskState {
   setEditingId: (id: string | null) => void;
   linkResource: (taskId: string, resourceId: string) => Promise<void>;
   unlinkResource: (taskId: string, resourceId: string) => Promise<void>;
+  updateTaskSchedule: (
+    id: string,
+    schedulePatch: Partial<NonNullable<TaskNode['schedule']>>
+  ) => Promise<void>;
 }
 
 async function refreshTree(
@@ -130,6 +135,11 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     await taskDb.updateTask(id, patch);
     const result = await refreshTree(currentProjectId, expandedIds);
     set(result);
+
+    // schedule 变更时刷新提醒
+    if ('schedule' in patch || 'status' in patch) {
+      await useReminderStore.getState().refresh(currentProjectId);
+    }
   },
 
   deleteTask: async (id) => {
@@ -197,5 +207,26 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     });
     const result = await refreshTree(currentProjectId, expandedIds);
     set(result);
+  },
+
+  updateTaskSchedule: async (id, schedulePatch) => {
+    const { currentProjectId, expandedIds, flat } = get();
+    if (!currentProjectId) return;
+    const task = flat.find((t) => t.id === id);
+    if (!task) return;
+
+    const merged = { ...task.schedule, ...schedulePatch };
+    // 清除 undefined 值的字段
+    const schedule: NonNullable<TaskNode['schedule']> = {};
+    if (merged.startAt !== undefined) schedule.startAt = merged.startAt;
+    if (merged.endAt !== undefined) schedule.endAt = merged.endAt;
+    if (merged.estimatedMinutes !== undefined)
+      schedule.estimatedMinutes = merged.estimatedMinutes;
+    if (merged.reminderAt !== undefined) schedule.reminderAt = merged.reminderAt;
+
+    await taskDb.updateTask(id, { schedule });
+    const result = await refreshTree(currentProjectId, expandedIds);
+    set(result);
+    await useReminderStore.getState().refresh(currentProjectId);
   },
 }));

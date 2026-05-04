@@ -1,10 +1,21 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { Home } from '@/pages/Home';
 import { Project } from '@/pages/Project';
+import { NotificationBanner } from '@/components/layout/NotificationBanner';
+import { useReminderStore } from '@/store/reminderStore';
 
 export default function App() {
+  const { start, stop } = useReminderStore();
+
+  useEffect(() => {
+    start();
+    return () => stop();
+  }, [start, stop]);
+
   return (
     <div className="min-h-screen bg-slate-50">
+      <NotificationBanner />
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Home />} />

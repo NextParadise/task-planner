@@ -4,6 +4,7 @@ import { cn } from '@/utils/cn';
 import { useTaskStore } from '@/store/taskStore';
 import type { TaskTreeNode } from '@/utils/treeHelper';
 import { countTaskStats, getVisibleNodeIds } from '@/utils/treeHelper';
+import { ScheduleBadge } from './ScheduleBadge';
 
 interface TaskNodeItemProps {
   node: TaskTreeNode;
@@ -196,6 +197,9 @@ export function TaskNodeItem({ node, depth, isRoot }: TaskNodeItemProps) {
           {stats.done}/{stats.total}
         </span>
       )}
+
+      {/* 排期状态小标 */}
+      <ScheduleBadge task={node} />
 
       {/* 操作按钮（hover 显示） */}
       <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
