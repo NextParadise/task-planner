@@ -9,8 +9,10 @@ import { X } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
 const STORAGE_KEY = 'preview-drawer-width';
+const LAYOUT_KEY = 'task-planner-layout';
 const DEFAULT_WIDTH = 480;
 const MIN_WIDTH = 320;
+const RIGHT_PANEL_DEFAULT = 320;
 
 function loadWidth(): number {
   try {
@@ -20,8 +22,22 @@ function loadWidth(): number {
   return DEFAULT_WIDTH;
 }
 
+/** 读取右栏宽度，避免抽屉挡住任务详情 */
+function loadRightPanelWidth(): number {
+  try {
+    const raw = localStorage.getItem(LAYOUT_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed.rightWidth === 'number') return parsed.rightWidth;
+    }
+  } catch { /* ignore */ }
+  return RIGHT_PANEL_DEFAULT;
+}
+
 function clamp(v: number) {
-  const maxW = Math.round(window.innerWidth * 0.8);
+  const rightPanel = loadRightPanelWidth();
+  // 最多占用剩余空间（视口宽减去右栏）的 90%
+  const maxW = Math.max(MIN_WIDTH, Math.round((window.innerWidth - rightPanel) * 0.9));
   return Math.min(maxW, Math.max(MIN_WIDTH, v));
 }
 
@@ -60,8 +76,9 @@ export function Drawer({
 
   const onMouseMove = useCallback((e: MouseEvent) => {
     if (!dragRef.current) return;
-    // 抽屉在右侧：宽度 = 视口宽 - 鼠标 X
-    const newWidth = clamp(window.innerWidth - e.clientX);
+    // 抽屉右边缘紧邻任务详情面板，宽度 = 任务详情面板左边缘 - 鼠标 X
+    const rightPanel = loadRightPanelWidth();
+    const newWidth = clamp(window.innerWidth - rightPanel - e.clientX);
     setWidth(newWidth);
   }, []);
 
@@ -103,14 +120,17 @@ export function Drawer({
     localStorage.setItem(STORAGE_KEY, String(DEFAULT_WIDTH));
   };
 
+  // 右栏宽度（任务详情面板），抽屉定位在其左侧
+  const rightPanelWidth = loadRightPanelWidth();
+
   return (
     <div
       className={cn(
-        'fixed right-0 top-0 z-40 flex h-screen flex-col border-l border-slate-200 bg-white shadow-xl transition-transform duration-300',
+        'fixed top-0 z-30 flex h-screen flex-col border-l border-slate-200 bg-white shadow-xl transition-transform duration-300',
         open ? 'translate-x-0' : 'translate-x-full',
         className
       )}
-      style={{ width }}
+      style={{ width, right: rightPanelWidth }}
     >
       {/* 左侧拖拽分割条 */}
       <div
