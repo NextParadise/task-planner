@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect } from 'react';
-import { ChevronRight, Bell, Paperclip } from 'lucide-react';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { ChevronRight, Bell, Paperclip, GripVertical } from 'lucide-react';
+import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { cn } from '@/utils/cn';
 import { isOverdue, isDueSoon } from '@/utils/timeHelper';
 import { hasDraggedResource, getDraggedResourceId } from '@/utils/resourceDragHelper';
@@ -23,7 +24,7 @@ const statusStyles: Record<string, { bg: string; text: string; label: string }> 
 };
 
 export function MindMapNode({ node, selected, onSelect, onToggleCollapse }: MindMapNodeProps) {
-  const { addChildTask, addSiblingTask, deleteTask, updateTaskField } = useTaskStore();
+  const { addChildTask, addSiblingTask, deleteTask, updateTaskField, linkResource } = useTaskStore();
   const st = statusStyles[node.task.status] ?? statusStyles.todo;
   const overdue = isOverdue(node.task);
   const dueSoon = isDueSoon(node.task);
@@ -31,71 +32,91 @@ export function MindMapNode({ node, selected, onSelect, onToggleCollapse }: Mind
   const hasReminder = node.task.schedule?.reminderAt !== undefined;
   const isRoot = node.task.parentId === null;
 
-  const [hover, setHover] = useState(false);
+  // 稳定的 hover 菜单：延迟关闭
+  const [menuVisible, setMenuVisible] = useState(false);
+  const closeTimer = useRef<number | null>(null);
+
+  const openMenu = useCallback(() => {
+    if (closeTimer.current) { window.clearTimeout(closeTimer.current); closeTimer.current = null; }
+    setMenuVisible(true);
+  }, []);
+
+  const scheduleCloseMenu = useCallback(() => {
+    closeTimer.current = window.setTimeout(() => setMenuVisible(false), 200);
+  }, []);
+
+  useEffect(() => () => { if (closeTimer.current) window.clearTimeout(closeTimer.current); }, []);
+
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState(node.title);
   const [resDragOver, setResDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (editing && inputRef.current) {
-      inputRef.current.focus();
-      inputRef.current.select();
-    }
-  }, [editing]);
+  useEffect(() => { if (editing && inputRef.current) { inputRef.current.focus(); inputRef.current.select(); } }, [editing]);
+
+  // dnd-kit: 拖拽
+  const { attributes, listeners, setNodeRef: setDragRef, isDragging } =
+    useDraggable({ id: `mm-drag:${node.taskId}`, data: { taskId: node.taskId } });
+
+  // dnd-kit: body drop zone
+  const { setNodeRef: setBodyDropRef, isOver: isBodyOver } = useDroppable({ id: `task:${node.taskId}:body` });
 
   const handleSave = () => {
     const trimmed = editTitle.trim();
-    if (trimmed && trimmed !== node.title) {
-      updateTaskField(node.id, { title: trimmed });
-    }
+    if (trimmed && trimmed !== node.title) updateTaskField(node.id, { title: trimmed });
     setEditing(false);
     setEditTitle(node.title);
   };
 
   const handleCycleStatus = () => {
-    const next = nextStatus[node.task.status] ?? 'todo';
-    updateTaskField(node.id, { status: next as TaskStatus });
+    updateTaskField(node.id, { status: (nextStatus[node.task.status] ?? 'todo') as TaskStatus });
   };
 
-  const handleDelete = () => {
-    if (confirm('确定删除该任务及其所有子任务吗？')) {
-      deleteTask(node.id);
-    }
-  };
+  const handleDelete = () => { if (confirm('确定删除该任务及其所有子任务吗？')) deleteTask(node.id); };
 
   // 资源 HTML5 drop
-  const onDragOver = (e: React.DragEvent) => {
-    if (hasDraggedResource(e)) { e.preventDefault(); setResDragOver(true); }
-  };
-  const onDragLeave = () => setResDragOver(false);
-  const onDrop = (e: React.DragEvent) => {
+  const onResDragOver = (e: React.DragEvent) => { if (hasDraggedResource(e)) { e.preventDefault(); setResDragOver(true); } };
+  const onResDragLeave = () => setResDragOver(false);
+  const onResDrop = (e: React.DragEvent) => {
     setResDragOver(false);
     const rid = getDraggedResourceId(e);
-    if (rid) {
-      e.preventDefault();
-      const { linkResource } = useTaskStore.getState();
-      linkResource(node.taskId, rid);
-    }
+    if (rid) { e.preventDefault(); linkResource(node.taskId, rid); }
   };
 
   return (
     <div
+      ref={setBodyDropRef}
+      data-mindmap-node
       className={cn(
         'absolute select-none rounded-lg border bg-white px-3 py-2 shadow-sm transition-shadow hover:shadow-md',
         selected ? 'border-blue-500 ring-2 ring-blue-200' : 'border-slate-200',
         resDragOver && 'ring-2 ring-emerald-400 bg-emerald-50',
+        isBodyOver && !resDragOver && 'ring-2 ring-blue-400 bg-blue-50',
+        isDragging && 'opacity-40',
       )}
       style={{ transform: `translate(${node.x}px, ${node.y}px)`, width: node.width, minHeight: node.height }}
       onClick={() => { if (!editing) onSelect(node.taskId); }}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
+      onMouseEnter={openMenu}
+      onMouseLeave={scheduleCloseMenu}
+      onDragOver={onResDragOver}
+      onDragLeave={onResDragLeave}
+      onDrop={onResDrop}
     >
+      {/* 拖拽 handle — 左上角 */}
+      <button
+        ref={setDragRef}
+        data-drag-handle
+        {...attributes}
+        {...listeners}
+        className="absolute -left-0.5 top-1/2 flex h-6 w-4 -translate-y-1/2 cursor-grab items-center justify-center rounded text-slate-300 hover:text-slate-500 active:cursor-grabbing"
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <GripVertical size={12} />
+      </button>
+
       {/* hover toolbar */}
-      {hover && !editing && (
+      {menuVisible && !editing && (
         <MindMapNodeToolbar
           onEdit={() => { setEditTitle(node.title); setEditing(true); }}
           onAddChild={() => addChildTask(node.id)}
@@ -106,7 +127,16 @@ export function MindMapNode({ node, selected, onSelect, onToggleCollapse }: Mind
           isCollapsed={node.collapsed}
           isRoot={isRoot}
           status={node.task.status}
+          onMouseEnter={openMenu}
+          onMouseLeave={scheduleCloseMenu}
         />
+      )}
+
+      {/* body drop 提示 */}
+      {isBodyOver && !resDragOver && (
+        <div className="absolute -bottom-6 left-0 rounded bg-blue-600 px-2 py-0.5 text-[10px] text-white shadow">
+          作为子任务
+        </div>
       )}
 
       {/* 标题 */}
@@ -119,10 +149,11 @@ export function MindMapNode({ node, selected, onSelect, onToggleCollapse }: Mind
           onKeyDown={(e) => { if (e.key === 'Enter') handleSave(); if (e.key === 'Escape') { setEditTitle(node.title); setEditing(false); } }}
           onBlur={handleSave}
           onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
         />
       ) : (
         <p
-          className="line-clamp-2 cursor-pointer text-sm font-medium text-slate-800"
+          className="line-clamp-2 cursor-pointer pl-3 text-sm font-medium text-slate-800"
           onDoubleClick={(e) => { e.stopPropagation(); setEditTitle(node.title); setEditing(true); }}
         >
           {node.title}
@@ -130,7 +161,7 @@ export function MindMapNode({ node, selected, onSelect, onToggleCollapse }: Mind
       )}
 
       {/* 状态行 */}
-      <div className="mt-1.5 flex items-center gap-1.5">
+      <div className="mt-1.5 flex items-center gap-1.5 pl-3">
         <span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', st.bg, st.text)}>{st.label}</span>
         {overdue && <span className="text-[10px] font-medium text-red-500">逾期</span>}
         {!overdue && dueSoon && <span className="text-[10px] font-medium text-blue-500">今日</span>}

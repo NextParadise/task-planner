@@ -11,6 +11,8 @@ interface MindMapNodeToolbarProps {
   isCollapsed?: boolean;
   isRoot: boolean;
   status: TaskStatus;
+  onMouseEnter: () => void;
+  onMouseLeave: () => void;
 }
 
 const nextStatus: Record<string, TaskStatus> = {
@@ -30,13 +32,18 @@ const statusLabel: Record<string, string> = {
 export function MindMapNodeToolbar({
   onEdit, onAddChild, onAddSibling, onDelete,
   onCycleStatus, onToggleCollapse, isCollapsed, isRoot, status,
+  onMouseEnter, onMouseLeave,
 }: MindMapNodeToolbarProps) {
   const stop = (e: React.MouseEvent) => e.stopPropagation();
 
   return (
     <div
-      className="absolute -top-8 right-0 flex items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1 py-0.5 shadow-sm"
+      data-node-menu
+      className="absolute -top-9 right-0 z-50 flex items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1 py-0.5 shadow-sm"
       onClick={stop}
+      onMouseDown={stop}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
     >
       <Btn title="编辑标题" onClick={onEdit}><Pencil size={11} /></Btn>
       <Btn title="添加子任务" onClick={onAddChild}><Plus size={11} /></Btn>

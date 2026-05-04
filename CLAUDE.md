@@ -137,3 +137,4 @@ this.version(1).stores({
 - [x] 切片 7：拖拽排序 + 任务模板 + PWA 离线增强（dnd-kit 拖拽，模板存 IndexedDB，manifest + SW 离线缓存）
   - [x] 切片 7.1：拖拽落点可视化增强（top/body/bottom/root 实时高亮 + 非法落点红色提示）
 - [x] 切片 8：可编辑思维导图 + 资源可视化关联 + 拖拽关联
+  - [x] 切片 8.1：思维导图交互修复（滚轮围绕光标缩放、任务节点拖拽、菜单hover稳定）
