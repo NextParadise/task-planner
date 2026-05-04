@@ -3,10 +3,12 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Network } from 'lucide-react';
 import { useProjectStore } from '@/store/projectStore';
 import { useTaskStore } from '@/store/taskStore';
+import { useResourceStore } from '@/store/resourceStore';
 import { Button } from '@/components/ui/Button';
 import { ThreeColumnLayout } from '@/components/layout/ThreeColumnLayout';
 import { TaskTree } from '@/components/task/TaskTree';
 import { TaskDetailPanel } from '@/components/task/TaskDetailPanel';
+import { ResourceLibrary } from '@/components/resource/ResourceLibrary';
 
 export function Project() {
   const { id } = useParams<{ id: string }>();
@@ -14,14 +16,18 @@ export function Project() {
 
   const { projects, loadProjects } = useProjectStore();
   const { loadTree } = useTaskStore();
+  const { loadResources } = useResourceStore();
 
   useEffect(() => {
     loadProjects();
   }, [loadProjects]);
 
   useEffect(() => {
-    if (id) loadTree(id);
-  }, [id, loadTree]);
+    if (id) {
+      loadTree(id);
+      loadResources(id);
+    }
+  }, [id, loadTree, loadResources]);
 
   const project = projects.find((p) => p.id === id);
 
@@ -44,11 +50,7 @@ export function Project() {
       {/* 三栏布局 */}
       <div className="flex-1 overflow-hidden">
         <ThreeColumnLayout
-          left={
-            <div className="flex h-full items-center justify-center bg-slate-50 p-4">
-              <p className="text-sm text-slate-400">资源库 — 切片4</p>
-            </div>
-          }
+          left={id ? <ResourceLibrary projectId={id} /> : null}
           center={<TaskTree />}
           right={<TaskDetailPanel />}
         />

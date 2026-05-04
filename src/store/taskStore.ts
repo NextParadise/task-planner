@@ -31,6 +31,8 @@ interface TaskState {
   expandAll: () => void;
   collapseAll: () => void;
   setEditingId: (id: string | null) => void;
+  linkResource: (taskId: string, resourceId: string) => Promise<void>;
+  unlinkResource: (taskId: string, resourceId: string) => Promise<void>;
 }
 
 async function refreshTree(
@@ -171,4 +173,29 @@ export const useTaskStore = create<TaskState>((set, get) => ({
   },
 
   setEditingId: (id) => set({ editingId: id }),
+
+  linkResource: async (taskId, resourceId) => {
+    const { currentProjectId, expandedIds, flat } = get();
+    if (!currentProjectId) return;
+    const task = flat.find((t) => t.id === taskId);
+    if (!task) return;
+    if (task.linkedResourceIds.includes(resourceId)) return;
+    await taskDb.updateTask(taskId, {
+      linkedResourceIds: [...task.linkedResourceIds, resourceId],
+    });
+    const result = await refreshTree(currentProjectId, expandedIds);
+    set(result);
+  },
+
+  unlinkResource: async (taskId, resourceId) => {
+    const { currentProjectId, expandedIds, flat } = get();
+    if (!currentProjectId) return;
+    const task = flat.find((t) => t.id === taskId);
+    if (!task) return;
+    await taskDb.updateTask(taskId, {
+      linkedResourceIds: task.linkedResourceIds.filter((r) => r !== resourceId),
+    });
+    const result = await refreshTree(currentProjectId, expandedIds);
+    set(result);
+  },
 }));

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useTaskStore } from '@/store/taskStore';
 import { Select } from '@/components/ui/Select';
 import { findNodeInTree, countTaskStats } from '@/utils/treeHelper';
+import { LinkedResourcesSection } from './LinkedResourcesSection';
 import type { TaskStatus } from '@/types';
 
 const statusOptions = [
@@ -147,13 +148,12 @@ export function TaskDetailPanel() {
         </section>
       )}
 
-      {/* 关联资源占位 */}
-      <section className="mt-4 border-t border-slate-200 pt-4">
-        <h4 className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">
-          关联资源
-        </h4>
-        <p className="text-sm text-slate-400">切片4 实现</p>
-      </section>
+      {/* 关联资源 */}
+      <LinkedResourcesSection
+        taskId={node.id}
+        linkedIds={node.linkedResourceIds}
+        projectId={node.projectId}
+      />
 
       {/* 时间安排占位 */}
       <section className="mt-4 border-t border-slate-200 pt-4">
