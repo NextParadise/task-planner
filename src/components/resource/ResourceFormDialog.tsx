@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Upload, X, Paperclip, Link2, StickyNote } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
@@ -42,6 +42,33 @@ export function ResourceFormDialog({
   const [dragging, setDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // 打开时重置表单：编辑模式填原值，新建模式清空
+  useEffect(() => {
+    if (open) {
+      if (initial) {
+        setType(initial.type);
+        setTitle(initial.title);
+        setDescription(initial.description ?? '');
+        setTags([...initial.tags]);
+        setUrl(initial.url ?? '');
+        setNoteContent(initial.noteContent ?? '');
+        setFileBlob(initial.fileBlob);
+        setFileName(initial.fileName ?? '');
+      } else {
+        setType('file');
+        setTitle('');
+        setDescription('');
+        setTags([]);
+        setUrl('');
+        setNoteContent('');
+        setFileBlob(undefined);
+        setFileName('');
+      }
+      setDragging(false);
+      setSubmitting(false);
+    }
+  }, [open, initial?.id]);
 
   const handleFile = async (file: File) => {
     try {

@@ -78,3 +78,28 @@ export function isImageFile(fileName: string): boolean {
 export function isPdfFile(fileName: string): boolean {
   return fileName.toLowerCase().endsWith('.pdf');
 }
+
+export function isDocxFile(fileName: string): boolean {
+  return fileName.toLowerCase().endsWith('.docx');
+}
+
+const textExts = new Set(['md', 'txt', 'json', 'csv', 'log', 'yml', 'yaml']);
+
+export function isTextFile(fileName: string): boolean {
+  const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
+  return textExts.has(ext);
+}
+
+export function isCsvFile(fileName: string): boolean {
+  return fileName.toLowerCase().endsWith('.csv');
+}
+
+function getExt(fileName: string): string {
+  return fileName.split('.').pop()?.toLowerCase() ?? '';
+}
+
+/** 判断文件是否可在线预览 */
+export function canPreview(fileName: string): boolean {
+  const ext = getExt(fileName);
+  return imageExts.has(ext) || ext === 'pdf' || ext === 'docx' || textExts.has(ext);
+}

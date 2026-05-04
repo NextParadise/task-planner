@@ -16,6 +16,7 @@
     "dexie": "^4.4.2",
     "frappe-gantt": "^1.2.2",
     "lucide-react": "^1.14.0",
+    "mammoth": "^1.12.0",
     "markmap-lib": "^0.18.12",
     "markmap-view": "^0.18.12",
     "nanoid": "^5.1.11",

@@ -1,11 +1,13 @@
-import { useState } from 'react';
-import { Plus, Search, FolderOpen } from 'lucide-react';
+import { useState, useRef } from 'react';
+import { Plus, Search, FolderOpen, Upload } from 'lucide-react';
+import { cn } from '@/utils/cn';
 import { useResourceStore } from '@/store/resourceStore';
 import { useTaskStore } from '@/store/taskStore';
 import { Select } from '@/components/ui/Select';
 import { ResourceCard } from './ResourceCard';
 import { ResourceFormDialog } from './ResourceFormDialog';
 import { ResourcePreviewDialog } from './ResourcePreviewDialog';
+import { readFileAsBlob } from '@/utils/fileHelper';
 import type { Resource } from '@/types';
 
 const typeOptions = [
@@ -37,6 +39,9 @@ export function ResourceLibrary({ projectId }: ResourceLibraryProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Resource | undefined>();
   const [previewTarget, setPreviewTarget] = useState<Resource | null>(null);
+  const [dragging, setDragging] = useState(false);
+  // 计数器解决子元素 dragenter/dragleave 冲突
+  const dragCounter = useRef(0);
 
   const handleCreate = async (data: Omit<Resource, 'id' | 'createdAt'>) => {
     await addResource(data);
@@ -56,8 +61,63 @@ export function ResourceLibrary({ projectId }: ResourceLibraryProps) {
     }
   };
 
+  const handleDragEnter = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounter.current++;
+    setDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounter.current--;
+    if (dragCounter.current === 0) setDragging(false);
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+  };
+
+  const handleDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounter.current = 0;
+    setDragging(false);
+
+    const files = Array.from(e.dataTransfer.files);
+    for (const file of files) {
+      try {
+        const result = await readFileAsBlob(file);
+        await addResource({
+          projectId,
+          type: 'file',
+          title: result.fileName.replace(/\.[^.]+$/, ''),
+          tags: [],
+          fileBlob: result.blob,
+          fileName: result.fileName,
+        });
+      } catch (err) {
+        alert(err instanceof Error ? err.message : `文件 ${file.name} 上传失败`);
+      }
+    }
+  };
+
   return (
-    <div className="flex h-full flex-col">
+    <div
+      className="relative flex h-full flex-col"
+      onDragEnter={handleDragEnter}
+      onDragLeave={handleDragLeave}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+    >
+      {/* 拖拽蒙层 */}
+      {dragging && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center rounded-md border-2 border-dashed border-blue-500 bg-blue-50/80">
+          <div className="text-center text-blue-600">
+            <Upload size={28} className="mx-auto mb-1" />
+            <p className="text-sm font-medium">释放即可上传</p>
+          </div>
+        </div>
+      )}
+
       {/* 工具栏 */}
       <div className="border-b border-slate-200 p-2">
         <div className="mb-2 flex items-center gap-1">
@@ -72,7 +132,7 @@ export function ResourceLibrary({ projectId }: ResourceLibraryProps) {
             <Plus size={14} />
           </button>
         </div>
-        <div className="relative mb-2">
+        <div className={cn('relative mb-2')}>
           <Search
             size={14}
             className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400"
@@ -97,7 +157,7 @@ export function ResourceLibrary({ projectId }: ResourceLibraryProps) {
         {filtered.length === 0 ? (
           <div className="mt-8 text-center text-slate-400">
             <FolderOpen size={32} className="mx-auto mb-2" />
-            <p className="text-xs">暂无资源，点击新建添加</p>
+            <p className="text-xs">暂无资源，点击新建或拖入文件</p>
           </div>
         ) : (
           <div className="space-y-2">
@@ -130,7 +190,7 @@ export function ResourceLibrary({ projectId }: ResourceLibraryProps) {
         }}
       />
 
-      {/* 预览弹窗 */}
+      {/* 预览抽屉 */}
       <ResourcePreviewDialog
         resource={previewTarget}
         open={previewTarget !== null}
