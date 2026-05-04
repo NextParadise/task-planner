@@ -13,9 +13,9 @@ interface TaskNodeItemProps {
 
 const statusColor: Record<string, string> = {
   todo: 'bg-slate-300',
-  doing: 'bg-blue-500',
+  doing: 'bg-blue-500 animate-pulse',
   done: 'bg-green-500',
-  paused: 'bg-yellow-500',
+  paused: 'bg-amber-400',
 };
 
 export function TaskNodeItem({ node, depth, isRoot }: TaskNodeItemProps) {
@@ -23,26 +23,25 @@ export function TaskNodeItem({ node, depth, isRoot }: TaskNodeItemProps) {
     tree,
     expandedIds,
     editingId,
-    selectedId,
+    selectedTaskId,
     toggleExpand,
     addChildTask,
     addSiblingTask,
     updateTaskTitle,
     deleteTask,
     setEditingId,
-    setSelectedId,
+    selectTask,
   } = useTaskStore();
 
   const hasChildren = node.children.length > 0;
   const isExpanded = expandedIds.has(node.id);
   const isEditing = editingId === node.id;
-  const isSelected = selectedId === node.id;
+  const isSelected = selectedTaskId === node.id;
 
   const [editTitle, setEditTitle] = useState(node.title);
   const inputRef = useRef<HTMLInputElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
 
-  // 进入编辑模式时聚焦 input 并全选
   useEffect(() => {
     if (isEditing && inputRef.current) {
       inputRef.current.focus();
@@ -50,7 +49,6 @@ export function TaskNodeItem({ node, depth, isRoot }: TaskNodeItemProps) {
     }
   }, [isEditing]);
 
-  // 选中时自动 focus 行元素（仅非编辑状态）
   useEffect(() => {
     if (isSelected && !isEditing && rowRef.current) {
       rowRef.current.focus();
@@ -77,7 +75,6 @@ export function TaskNodeItem({ node, depth, isRoot }: TaskNodeItemProps) {
     if (e.key === 'Escape') handleCancel();
   };
 
-  // 非编辑模式下的键盘快捷键
   const handleRowKeyDown = (e: React.KeyboardEvent) => {
     if (isEditing) return;
 
@@ -103,14 +100,14 @@ export function TaskNodeItem({ node, depth, isRoot }: TaskNodeItemProps) {
         e.preventDefault();
         const visible = getVisibleNodeIds(tree, expandedIds);
         const idx = visible.indexOf(node.id);
-        if (idx > 0) setSelectedId(visible[idx - 1]);
+        if (idx > 0) selectTask(visible[idx - 1]);
         break;
       }
       case 'ArrowDown': {
         e.preventDefault();
         const visible = getVisibleNodeIds(tree, expandedIds);
         const idx = visible.indexOf(node.id);
-        if (idx < visible.length - 1) setSelectedId(visible[idx + 1]);
+        if (idx < visible.length - 1) selectTask(visible[idx + 1]);
         break;
       }
       case ' ': {
@@ -136,7 +133,7 @@ export function TaskNodeItem({ node, depth, isRoot }: TaskNodeItemProps) {
         !isSelected && 'border-l-2 border-transparent',
       )}
       style={{ paddingLeft: `${depth * 24 + 8}px` }}
-      onClick={() => setSelectedId(node.id)}
+      onClick={() => selectTask(node.id)}
       onKeyDown={handleRowKeyDown}
     >
       {/* 折叠箭头 */}
@@ -193,7 +190,7 @@ export function TaskNodeItem({ node, depth, isRoot }: TaskNodeItemProps) {
         </span>
       )}
 
-      {/* 完成度标记 */}
+      {/* 完成度标记（仅父节点） */}
       {stats && stats.total > 0 && (
         <span className="shrink-0 text-xs text-slate-400">
           {stats.done}/{stats.total}

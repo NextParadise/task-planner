@@ -1,7 +1,11 @@
 import { create } from 'zustand';
 import type { TaskNode } from '@/types';
 import type { TaskTreeNode } from '@/utils/treeHelper';
-import { flatToTree, collectExpandableIds } from '@/utils/treeHelper';
+import {
+  flatToTree,
+  collectExpandableIds,
+  collectDescendantIds,
+} from '@/utils/treeHelper';
 import * as taskDb from '@/db/taskDb';
 
 interface TaskState {
@@ -10,29 +14,31 @@ interface TaskState {
   currentProjectId: string | null;
   expandedIds: Set<string>;
   editingId: string | null;
-  selectedId: string | null;
+  selectedTaskId: string | null;
   loading: boolean;
 
   loadTree: (projectId: string) => Promise<void>;
   addChildTask: (parentId: string) => Promise<void>;
   addSiblingTask: (siblingId: string) => Promise<void>;
   updateTaskTitle: (id: string, title: string) => Promise<void>;
+  updateTaskField: (
+    id: string,
+    patch: Partial<Omit<TaskNode, 'id' | 'projectId' | 'createdAt'>>
+  ) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
+  selectTask: (id: string | null) => void;
   toggleExpand: (id: string) => void;
   expandAll: () => void;
   collapseAll: () => void;
   setEditingId: (id: string | null) => void;
-  setSelectedId: (id: string | null) => void;
 }
 
-/** 内部辅助：重新从 DB 加载并刷新 state */
 async function refreshTree(
   projectId: string,
   prevExpanded: Set<string>
 ) {
   const flat = await taskDb.listTasksByProject(projectId);
   const tree = flatToTree(flat);
-  // 保留之前的展开状态，新节点默认展开
   const allExpandable = new Set(collectExpandableIds(tree));
   const expandedIds = new Set<string>();
   for (const id of allExpandable) {
@@ -49,14 +55,14 @@ export const useTaskStore = create<TaskState>((set, get) => ({
   currentProjectId: null,
   expandedIds: new Set<string>(),
   editingId: null,
-  selectedId: null,
+  selectedTaskId: null,
   loading: false,
 
   loadTree: async (projectId) => {
-    set({ loading: true, currentProjectId: projectId });
+    // 切换项目时清空选中
+    set({ loading: true, currentProjectId: projectId, selectedTaskId: null });
     const flat = await taskDb.listTasksByProject(projectId);
     const tree = flatToTree(flat);
-    // 首次加载全展开
     const expandedIds = new Set(collectExpandableIds(tree));
     set({ tree, flat, expandedIds, loading: false });
   },
@@ -71,7 +77,6 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       title: '新任务',
     });
 
-    // 确保父节点展开
     const newExpanded = new Set(expandedIds);
     newExpanded.add(parentId);
 
@@ -79,10 +84,15 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       currentProjectId,
       newExpanded
     );
-    // 合并：保留手动展开的父节点
     for (const id of newExpanded) refreshed.add(id);
 
-    set({ tree, flat, expandedIds: refreshed, editingId: task.id });
+    set({
+      tree,
+      flat,
+      expandedIds: refreshed,
+      editingId: task.id,
+      selectedTaskId: task.id,
+    });
   },
 
   addSiblingTask: async (siblingId) => {
@@ -99,7 +109,7 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     });
 
     const result = await refreshTree(currentProjectId, expandedIds);
-    set({ ...result, editingId: task.id });
+    set({ ...result, editingId: task.id, selectedTaskId: task.id });
   },
 
   updateTaskTitle: async (id, title) => {
@@ -111,14 +121,34 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     set({ ...result, editingId: null });
   },
 
-  deleteTask: async (id) => {
+  updateTaskField: async (id, patch) => {
     const { currentProjectId, expandedIds } = get();
     if (!currentProjectId) return;
 
-    await taskDb.deleteTask(id);
+    await taskDb.updateTask(id, patch);
     const result = await refreshTree(currentProjectId, expandedIds);
     set(result);
   },
+
+  deleteTask: async (id) => {
+    const { currentProjectId, expandedIds, selectedTaskId, flat } = get();
+    if (!currentProjectId) return;
+
+    // 若删除的是选中节点或其祖先，清空选中
+    let clearSelected = false;
+    if (selectedTaskId) {
+      const descendants = collectDescendantIds(flat, id);
+      if (selectedTaskId === id || descendants.includes(selectedTaskId)) {
+        clearSelected = true;
+      }
+    }
+
+    await taskDb.deleteTask(id);
+    const result = await refreshTree(currentProjectId, expandedIds);
+    set({ ...result, ...(clearSelected ? { selectedTaskId: null } : {}) });
+  },
+
+  selectTask: (id) => set({ selectedTaskId: id }),
 
   toggleExpand: (id) => {
     const { expandedIds } = get();
@@ -141,6 +171,4 @@ export const useTaskStore = create<TaskState>((set, get) => ({
   },
 
   setEditingId: (id) => set({ editingId: id }),
-
-  setSelectedId: (id) => set({ selectedId: id }),
 }));

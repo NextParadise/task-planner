@@ -6,6 +6,7 @@ import { useTaskStore } from '@/store/taskStore';
 import { Button } from '@/components/ui/Button';
 import { ThreeColumnLayout } from '@/components/layout/ThreeColumnLayout';
 import { TaskTree } from '@/components/task/TaskTree';
+import { TaskDetailPanel } from '@/components/task/TaskDetailPanel';
 
 export function Project() {
   const { id } = useParams<{ id: string }>();
@@ -49,11 +50,7 @@ export function Project() {
             </div>
           }
           center={<TaskTree />}
-          right={
-            <div className="flex h-full items-center justify-center bg-slate-50 p-4">
-              <p className="text-sm text-slate-400">节点详情 — 切片3</p>
-            </div>
-          }
+          right={<TaskDetailPanel />}
         />
       </div>
     </div>
