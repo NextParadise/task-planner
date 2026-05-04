@@ -2,6 +2,34 @@
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
+## 桌面端开发
+
+```bash
+npm run electron:dev
+```
+
+## 构建桌面安装包
+
+```bash
+npm run electron:dist
+```
+
+## 输出目录
+
+```text
+release/
+```
+
+## 数据存储说明
+
+Electron 桌面版的数据保存在应用本地用户数据目录中。
+Web/PWA 版本和 Electron 版本的数据不自动共享。
+如需迁移，请使用导出 / 导入功能。
+
+## 安全提示
+
+未签名的 Windows/macOS 安装包可能会出现系统安全提醒，早期测试版可以选择继续运行。
+
 Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)

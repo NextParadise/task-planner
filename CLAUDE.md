@@ -139,3 +139,4 @@ this.version(1).stores({
 - [x] 切片 8：可编辑思维导图 + 资源可视化关联 + 拖拽关联
   - [x] 切片 8.1：思维导图交互修复（滚轮围绕光标缩放、任务节点拖拽、菜单hover稳定）
   - [x] 切片 8.2：拖拽虚化子树 + 修复导图drop碰撞检测 + 修复资源重复拖拽
+- [x] 切片 13：Electron 桌面端封装（electron + electron-builder，dev 加载 Vite，prod 加载 dist，Electron 跳过 SW，外部链接系统浏览器打开）
