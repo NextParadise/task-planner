@@ -1,0 +1,129 @@
+# 项目宪法 - Task Planner
+
+> 你是这个项目的核心开发者。每次开始新任务前必须先读这份文档。
+
+## 项目简介
+Web 任务规划工具：将大任务拆解为小步骤，附带前置资源管理、时间排期、思维导图可视化。
+数据全部本地存储（IndexedDB），无后端。运行环境为 Windows 11 + PowerShell。
+
+## 技术栈（已锁定，不要替换）
+- Vite + React 18 + TypeScript（严格模式）
+- Tailwind CSS v3
+- Zustand（状态管理）
+- Dexie.js（IndexedDB 封装）
+- React Router v6
+- lucide-react（图标）
+- markmap-lib + markmap-view（思维导图）
+- frappe-gantt（甘特图）
+- @dnd-kit（拖拽）
+- nanoid（ID 生成）
+
+## Windows 注意事项
+- 代码里路径分隔符始终用 /
+- npm script 不要用 && 链命令
+- git 配 core.autocrlf=input
+
+## 目录结构（严格遵守）
+```
+src/
+├── components/
+│   ├── ui/         通用 UI 组件（轻量自研）
+│   ├── layout/     布局
+│   ├── task/       任务相关
+│   ├── resource/   资源相关
+│   └── mindmap/    思维导图
+├── pages/          路由页面
+├── store/          Zustand stores
+├── db/             Dexie 数据访问层（唯一数据出入口）
+├── types/          TS 类型
+├── utils/          纯工具函数
+└── hooks/          自定义 hooks
+```
+
+## 数据模型（src/types/index.ts）
+```typescript
+export type TaskStatus = 'todo' | 'doing' | 'done' | 'paused';
+export type ResourceType = 'file' | 'link' | 'note';
+
+export interface Project {
+  id: string;
+  name: string;
+  description?: string;
+  rootTaskId: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface TaskNode {
+  id: string;
+  projectId: string;
+  parentId: string | null;
+  title: string;
+  description?: string;
+  order: number;
+  status: TaskStatus;
+  linkedResourceIds: string[];
+  schedule?: {
+    startAt?: number;
+    endAt?: number;
+    estimatedMinutes?: number;
+    reminderAt?: number;
+  };
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Resource {
+  id: string;
+  projectId: string;
+  type: ResourceType;
+  title: string;
+  description?: string;
+  tags: string[];
+  fileBlob?: Blob;
+  fileName?: string;
+  url?: string;
+  noteContent?: string;
+  createdAt: number;
+}
+```
+
+## Dexie Schema（src/db/schema.ts）
+```typescript
+this.version(1).stores({
+  projects: 'id, name, createdAt',
+  tasks: 'id, projectId, parentId, status, [projectId+parentId]',
+  resources: 'id, projectId, type, *tags',
+});
+```
+
+## 编码规范
+1. 所有数据库操作必须封装在 src/db/ 下，组件不直接 import dexie
+2. 单文件 ≤ 200 行，超出立即拆分
+3. 函数式组件 + hooks，禁用 class
+4. 异步用 async/await，不用 .then 链
+5. ID 用 nanoid() 生成
+6. 时间戳统一用 number（Date.now()）
+7. 中文注释关键逻辑，英文命名变量
+8. 禁用 any，必要时用 unknown
+
+## 协作流程
+- 大改动前列出"将修改的文件清单"等用户确认
+- 写完一个切片后跑 npm run build 验证类型
+- 每切片完成：git add . && git commit -m "feat: 切片N - 描述"
+
+## 禁止事项
+- 不写 TODO 占位
+- 不引入新 npm 依赖前必须问
+- 不重构未要求的代码
+- 不在 npm script 用 && 链命令
+
+## 切片进度
+- [x] 切片 0：环境与初始化
+- [x] 切片 1：项目 CRUD + 首页
+- [ ] 切片 2：任务树 CRUD + 渲染
+- [ ] 切片 3：节点详情 + 状态切换
+- [ ] 切片 4：资源管理 + 关联
+- [ ] 切片 5：时间排期 + 浏览器通知
+- [ ] 切片 6：思维导图视图
+- [ ] 切片 7：拖拽 + 模板 + PWA
