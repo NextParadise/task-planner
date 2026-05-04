@@ -1,28 +1,49 @@
 import { create } from 'zustand';
+import { nanoid } from 'nanoid';
 import { db } from '@/db/schema';
+import { playBeep } from '@/utils/audioHelper';
 import type { TaskNode } from '@/types';
 
-// 浏览器 setTimeout 最大延迟约 24.8 天
 const MAX_TIMEOUT_MS = 2_147_483_647;
+
+interface ReminderToast {
+  id: string;
+  taskId?: string;
+  title: string;
+  message: string;
+  createdAt: number;
+}
 
 interface ReminderState {
   activeTimers: Record<string, number>;
   notifiedTaskIds: Set<string>;
   running: boolean;
+  reminderToasts: ReminderToast[];
 
   start: (projectId?: string) => Promise<void>;
   stop: () => void;
   refresh: (projectId?: string) => Promise<void>;
   notifyTask: (task: TaskNode) => void;
+  notifyCustom: (input: {
+    title: string;
+    message: string;
+    taskId?: string;
+  }) => void;
+  pushReminderToast: (input: {
+    taskId?: string;
+    title: string;
+    message: string;
+  }) => void;
+  dismissToast: (id: string) => void;
 }
 
 export const useReminderStore = create<ReminderState>((set, get) => ({
   activeTimers: {},
   notifiedTaskIds: new Set(),
   running: false,
+  reminderToasts: [],
 
   start: async (projectId) => {
-    // 先清旧 timer，防止 StrictMode 或重复调用
     get().stop();
 
     let tasks: TaskNode[];
@@ -43,7 +64,6 @@ export const useReminderStore = create<ReminderState>((set, get) => ({
       if (task.status === 'done') continue;
 
       if (reminderAt <= now) {
-        // 已过时间：如果未通知过则立即通知
         if (!newNotified.has(task.id)) {
           get().notifyTask(task);
           newNotified.add(task.id);
@@ -82,6 +102,7 @@ export const useReminderStore = create<ReminderState>((set, get) => ({
   },
 
   notifyTask: (task) => {
+    // 浏览器通知
     if (
       typeof window !== 'undefined' &&
       'Notification' in window &&
@@ -95,8 +116,47 @@ export const useReminderStore = create<ReminderState>((set, get) => ({
         window.focus();
         n.close();
       };
-    } else {
-      console.info(`[提醒] ${task.title}`);
     }
+    // 页面内提醒（无论权限如何都显示）
+    get().pushReminderToast({
+      taskId: task.id,
+      title: task.title,
+      message: '任务提醒时间到了',
+    });
+    playBeep();
+  },
+
+  notifyCustom: (input) => {
+    get().pushReminderToast(input);
+    if (
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'granted'
+    ) {
+      const n = new Notification(input.title, {
+        body: input.message,
+        icon: '/favicon.svg',
+      });
+      n.onclick = () => {
+        window.focus();
+        n.close();
+      };
+    }
+    playBeep();
+  },
+
+  pushReminderToast: (input) => {
+    const toast: ReminderToast = {
+      id: nanoid(),
+      ...input,
+      createdAt: Date.now(),
+    };
+    set((s) => ({ reminderToasts: [...s.reminderToasts, toast] }));
+  },
+
+  dismissToast: (id) => {
+    set((s) => ({
+      reminderToasts: s.reminderToasts.filter((t) => t.id !== id),
+    }));
   },
 }));

@@ -4,6 +4,7 @@ import { Select } from '@/components/ui/Select';
 import { findNodeInTree, countTaskStats } from '@/utils/treeHelper';
 import { LinkedResourcesSection } from './LinkedResourcesSection';
 import { ScheduleSection } from './ScheduleSection';
+import { FocusTimerSection } from './FocusTimerSection';
 import type { TaskStatus } from '@/types';
 
 const statusOptions = [
@@ -158,6 +159,9 @@ export function TaskDetailPanel() {
 
       {/* 时间安排 */}
       <ScheduleSection />
+
+      {/* 专注计时 */}
+      <FocusTimerSection task={node} />
     </div>
   );
 }

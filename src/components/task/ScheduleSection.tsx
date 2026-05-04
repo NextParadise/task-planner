@@ -1,6 +1,8 @@
-import { Bell, Clock, AlertTriangle } from 'lucide-react';
+import { useState } from 'react';
+import { Bell, Clock, AlertTriangle, ChevronDown } from 'lucide-react';
 import { useTaskStore } from '@/store/taskStore';
 import { Button } from '@/components/ui/Button';
+import { cn } from '@/utils/cn';
 import {
   toDatetimeLocalValue,
   fromDatetimeLocalValue,
@@ -16,19 +18,22 @@ const QUICK_DURATIONS = [15, 30, 60, 120];
 export function ScheduleSection() {
   const { tree, selectedTaskId, updateTaskSchedule } = useTaskStore();
   const node = selectedTaskId ? findNodeInTree(tree, selectedTaskId) : null;
+  const [showMore, setShowMore] = useState(false);
+
   if (!node) return null;
 
   const schedule = node.schedule ?? {};
 
-  const setField = (
-    field: string,
-    value: number | undefined
-  ) => {
+  const setField = (field: string, value: number | undefined) => {
     updateTaskSchedule(node.id, { [field]: value });
   };
 
   const handleDateChange = (field: string, value: string) => {
     setField(field, fromDatetimeLocalValue(value));
+  };
+
+  const handleQuickReminder = () => {
+    setField('reminderAt', Date.now() + 10000);
   };
 
   const overdue = isOverdue(node);
@@ -44,7 +49,7 @@ export function ScheduleSection() {
   return (
     <section className="mt-4 border-t border-slate-200 pt-4">
       <h4 className="mb-3 text-xs font-medium uppercase tracking-wide text-slate-500">
-        时间安排
+        时间提醒
       </h4>
 
       {/* 状态标签 */}
@@ -66,28 +71,6 @@ export function ScheduleSection() {
       )}
 
       <div className="space-y-3">
-        {/* 开始时间 */}
-        <div>
-          <label className="mb-1 block text-xs text-slate-500">开始时间</label>
-          <div className="flex gap-1">
-            <input
-              type="datetime-local"
-              className="flex-1 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500/20"
-              value={toDatetimeLocalValue(schedule.startAt)}
-              onChange={(e) => handleDateChange('startAt', e.target.value)}
-            />
-            {schedule.startAt !== undefined && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setField('startAt', undefined)}
-              >
-                清除
-              </Button>
-            )}
-          </div>
-        </div>
-
         {/* 截止时间 */}
         <div>
           <label className="mb-1 block text-xs text-slate-500">截止时间</label>
@@ -116,42 +99,6 @@ export function ScheduleSection() {
           )}
         </div>
 
-        {/* 预估耗时 */}
-        <div>
-          <label className="mb-1 block text-xs text-slate-500">预估耗时</label>
-          <div className="flex items-center gap-1">
-            <input
-              type="number"
-              min={1}
-              className="w-20 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500/20"
-              value={schedule.estimatedMinutes ?? ''}
-              onChange={() => {}}
-              onBlur={(e) => {
-                const v = parseInt(e.target.value);
-                setField('estimatedMinutes', isNaN(v) ? undefined : v);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') e.currentTarget.blur();
-              }}
-              placeholder="分钟"
-            />
-            <span className="text-xs text-slate-400">分钟</span>
-          </div>
-          <div className="mt-1.5 flex gap-1">
-            {QUICK_DURATIONS.map((m) => (
-              <Button
-                key={m}
-                variant={schedule.estimatedMinutes === m ? 'primary' : 'secondary'}
-                size="sm"
-                onClick={() => setField('estimatedMinutes', m)}
-                className="text-xs"
-              >
-                {m >= 60 ? `${m / 60}h` : `${m}m`}
-              </Button>
-            ))}
-          </div>
-        </div>
-
         {/* 提醒时间 */}
         <div>
           <label className="mb-1 block text-xs text-slate-500">
@@ -174,6 +121,9 @@ export function ScheduleSection() {
                 清除
               </Button>
             )}
+            <Button variant="secondary" size="sm" onClick={handleQuickReminder}>
+              10秒后
+            </Button>
           </div>
           {reminderPast && (
             <p className="mt-1 text-xs text-amber-500">
@@ -186,6 +136,86 @@ export function ScheduleSection() {
             </p>
           )}
         </div>
+
+        {/* 折叠：更多排期选项 */}
+        <button
+          className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600"
+          onClick={() => setShowMore(!showMore)}
+        >
+          <ChevronDown
+            size={12}
+            className={cn('transition-transform', showMore && 'rotate-180')}
+          />
+          更多排期选项
+        </button>
+
+        {showMore && (
+          <>
+            {/* 开始时间 */}
+            <div>
+              <label className="mb-1 block text-xs text-slate-500">
+                开始时间
+              </label>
+              <div className="flex gap-1">
+                <input
+                  type="datetime-local"
+                  className="flex-1 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500/20"
+                  value={toDatetimeLocalValue(schedule.startAt)}
+                  onChange={(e) => handleDateChange('startAt', e.target.value)}
+                />
+                {schedule.startAt !== undefined && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setField('startAt', undefined)}
+                  >
+                    清除
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {/* 预估耗时 */}
+            <div>
+              <label className="mb-1 block text-xs text-slate-500">
+                预估耗时
+              </label>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  className="w-20 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500/20"
+                  value={schedule.estimatedMinutes ?? ''}
+                  onChange={() => {}}
+                  onBlur={(e) => {
+                    const v = parseInt(e.target.value);
+                    setField('estimatedMinutes', isNaN(v) ? undefined : v);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                  }}
+                  placeholder="分钟"
+                />
+                <span className="text-xs text-slate-400">分钟</span>
+              </div>
+              <div className="mt-1.5 flex gap-1">
+                {QUICK_DURATIONS.map((m) => (
+                  <Button
+                    key={m}
+                    variant={
+                      schedule.estimatedMinutes === m ? 'primary' : 'secondary'
+                    }
+                    size="sm"
+                    onClick={() => setField('estimatedMinutes', m)}
+                    className="text-xs"
+                  >
+                    {m >= 60 ? `${m / 60}h` : `${m}m`}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </section>
   );
