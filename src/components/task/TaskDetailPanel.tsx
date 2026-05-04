@@ -24,16 +24,16 @@ export function TaskDetailPanel() {
 
   const node = selectedTaskId ? findNodeInTree(tree, selectedTaskId) : null;
 
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [localTitle, setLocalTitle] = useState('');
+  const [localDesc, setLocalDesc] = useState('');
 
-  // 选中节点变化时同步本地 state
+  // 仅切换选中节点时重置本地 state，避免 store 刷新冲掉输入
   useEffect(() => {
     if (node) {
-      setTitle(node.title);
-      setDescription(node.description ?? '');
+      setLocalTitle(node.title);
+      setLocalDesc(node.description ?? '');
     }
-  }, [node?.id, node?.title, node?.description]);
+  }, [selectedTaskId]);
 
   if (!node) {
     return (
@@ -45,17 +45,19 @@ export function TaskDetailPanel() {
     );
   }
 
-  const handleTitleBlur = () => {
-    const trimmed = title.trim();
-    if (trimmed && trimmed !== node.title) {
+  const commitTitle = () => {
+    const trimmed = localTitle.trim();
+    if (!trimmed) {
+      setLocalTitle(node.title);
+      return;
+    }
+    if (trimmed !== node.title) {
       updateTaskField(node.id, { title: trimmed });
-    } else {
-      setTitle(node.title);
     }
   };
 
-  const handleDescBlur = () => {
-    const val = description.trim();
+  const commitDesc = () => {
+    const val = localDesc.trim();
     if (val !== (node.description ?? '')) {
       updateTaskField(node.id, { description: val || undefined });
     }
@@ -77,10 +79,18 @@ export function TaskDetailPanel() {
       {/* 标题 */}
       <input
         className="w-full border-none bg-transparent text-lg font-semibold text-slate-800 outline-none placeholder:text-slate-300"
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        onBlur={handleTitleBlur}
-        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        value={localTitle}
+        onChange={(e) => setLocalTitle(e.target.value)}
+        onBlur={commitTitle}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            e.currentTarget.blur();
+          }
+          if (e.key === 'Escape') {
+            setLocalTitle(node.title);
+            e.currentTarget.blur();
+          }
+        }}
         placeholder="任务标题"
       />
 
@@ -109,11 +119,11 @@ export function TaskDetailPanel() {
         </h4>
         <textarea
           className="w-full resize-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          rows={Math.max(3, Math.min(10, description.split('\n').length + 1))}
+          rows={Math.max(3, Math.min(10, localDesc.split('\n').length + 1))}
           placeholder="添加描述…"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          onBlur={handleDescBlur}
+          value={localDesc}
+          onChange={(e) => setLocalDesc(e.target.value)}
+          onBlur={commitDesc}
         />
       </section>
 
