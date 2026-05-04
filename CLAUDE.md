@@ -136,3 +136,4 @@ this.version(1).stores({
 - [x] 切片 6：思维导图视图（自定义 HTML 节点 + SVG 连线 + 树布局算法，未引入大型图库）
 - [x] 切片 7：拖拽排序 + 任务模板 + PWA 离线增强（dnd-kit 拖拽，模板存 IndexedDB，manifest + SW 离线缓存）
   - [x] 切片 7.1：拖拽落点可视化增强（top/body/bottom/root 实时高亮 + 非法落点红色提示）
+- [x] 切片 8：可编辑思维导图 + 资源可视化关联 + 拖拽关联

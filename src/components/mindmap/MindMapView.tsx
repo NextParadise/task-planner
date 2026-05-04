@@ -1,29 +1,34 @@
 import { useMemo, useRef, useCallback } from 'react';
 import { Network } from 'lucide-react';
-import type { TaskNode } from '@/types';
+import type { TaskNode, Resource } from '@/types';
 import { buildMindMapLayout } from '@/utils/mindMapLayout';
 import { useMindMapStore } from '@/store/mindMapStore';
+import { useResourcePreviewStore } from '@/store/resourcePreviewStore';
+import { useTaskStore } from '@/store/taskStore';
 import { MindMapNode } from './MindMapNode';
 import { MindMapEdges } from './MindMapEdges';
 import { MindMapToolbar } from './MindMapToolbar';
+import { MindMapResourceCard } from './MindMapResourceCard';
 
 interface MindMapViewProps {
   tasks: TaskNode[];
+  resources: Resource[];
   selectedTaskId?: string | null;
   onSelectTask: (taskId: string) => void;
 }
 
-export function MindMapView({ tasks, selectedTaskId, onSelectTask }: MindMapViewProps) {
+export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: MindMapViewProps) {
   const store = useMindMapStore();
+  const { openPreview } = useResourcePreviewStore();
+  const { unlinkResource } = useTaskStore();
   const containerRef = useRef<HTMLDivElement>(null);
   const dragging = useRef<{ startX: number; startY: number; startPan: { x: number; y: number } } | null>(null);
 
   const layout = useMemo(
-    () => buildMindMapLayout(tasks, { collapsedIds: store.collapsedIds }),
-    [tasks, store.collapsedIds]
+    () => buildMindMapLayout(tasks, { collapsedIds: store.collapsedIds, resources }),
+    [tasks, store.collapsedIds, resources]
   );
 
-  // 画布尺寸（留 padding）
   const canvasW = layout.bounds.width + 400;
   const canvasH = layout.bounds.height + 200;
 
@@ -31,8 +36,7 @@ export function MindMapView({ tasks, selectedTaskId, onSelectTask }: MindMapView
     (e: React.WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
-        const delta = e.deltaY > 0 ? -0.08 : 0.08;
-        store.setZoom(store.zoom + delta);
+        store.setZoom(store.zoom + (e.deltaY > 0 ? -0.08 : 0.08));
       }
     },
     [store.zoom, store.setZoom]
@@ -40,7 +44,6 @@ export function MindMapView({ tasks, selectedTaskId, onSelectTask }: MindMapView
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
-      // 只响应画布空白区域的拖拽（左键）
       if (e.button !== 0) return;
       if ((e.target as HTMLElement).closest('[data-mindmap-node]')) return;
       dragging.current = { startX: e.clientX, startY: e.clientY, startPan: { ...store.pan } };
@@ -55,10 +58,7 @@ export function MindMapView({ tasks, selectedTaskId, onSelectTask }: MindMapView
       if (!dragging.current) return;
       const dx = (e.clientX - dragging.current.startX) / store.zoom;
       const dy = (e.clientY - dragging.current.startY) / store.zoom;
-      store.setPan({
-        x: dragging.current.startPan.x + dx,
-        y: dragging.current.startPan.y + dy,
-      });
+      store.setPan({ x: dragging.current.startPan.x + dx, y: dragging.current.startPan.y + dy });
     },
     [store.zoom, store.setPan]
   );
@@ -72,23 +72,18 @@ export function MindMapView({ tasks, selectedTaskId, onSelectTask }: MindMapView
 
   const fitView = useCallback(() => {
     const container = containerRef.current;
-    if (!container || layout.nodes.length === 0) {
-      store.resetPan();
-      store.resetZoom();
-      return;
-    }
+    if (!container || layout.nodes.length === 0) { store.resetPan(); store.resetZoom(); return; }
     const cw = container.clientWidth;
     const ch = container.clientHeight;
-    const padding = 80;
-    const bw = layout.bounds.width + padding;
-    const bh = layout.bounds.height + padding;
-    const zoom = Math.min(cw / bw, ch / bh, 2);
-    const clampedZoom = Math.max(0.3, Math.min(2, zoom));
-    const panX = (cw / clampedZoom - layout.bounds.width) / 2 - layout.bounds.minX;
-    const panY = (ch / clampedZoom - layout.bounds.height) / 2 - layout.bounds.minY;
-    store.setZoom(clampedZoom);
-    store.setPan({ x: panX, y: panY });
-  }, [layout, store.setZoom, store.setPan, store.resetPan, store.resetZoom]);
+    const bw = layout.bounds.width + 80;
+    const bh = layout.bounds.height + 80;
+    const zoom = Math.max(0.3, Math.min(2, Math.min(cw / bw, ch / bh)));
+    store.setZoom(zoom);
+    store.setPan({
+      x: (cw / zoom - layout.bounds.width) / 2 - layout.bounds.minX,
+      y: (ch / zoom - layout.bounds.height) / 2 - layout.bounds.minY,
+    });
+  }, [layout, store]);
 
   const locateSelected = useCallback(() => {
     if (!selectedTaskId) return;
@@ -96,18 +91,14 @@ export function MindMapView({ tasks, selectedTaskId, onSelectTask }: MindMapView
     if (!container) return;
     const node = layout.nodes.find((n) => n.taskId === selectedTaskId);
     if (!node) return;
-    const cw = container.clientWidth;
-    const ch = container.clientHeight;
     store.setPan({
-      x: cw / (2 * store.zoom) - node.x - node.width / 2,
-      y: ch / (2 * store.zoom) - node.y - node.height / 2,
+      x: container.clientWidth / (2 * store.zoom) - node.x - node.width / 2,
+      y: container.clientHeight / (2 * store.zoom) - node.y - node.height / 2,
     });
   }, [selectedTaskId, layout.nodes, store.zoom, store.setPan]);
 
   const collapseAllHandler = useCallback(() => {
-    const parentIds = tasks
-      .filter((t) => tasks.some((c) => c.parentId === t.id))
-      .map((t) => t.id);
+    const parentIds = tasks.filter((t) => tasks.some((c) => c.parentId === t.id)).map((t) => t.id);
     store.collapseAll(parentIds);
   }, [tasks, store.collapseAll]);
 
@@ -146,7 +137,6 @@ export function MindMapView({ tasks, selectedTaskId, onSelectTask }: MindMapView
         hasSelection={!!selectedTaskId}
       />
 
-      {/* 可缩放/平移画布 */}
       <div
         style={{
           transform: `scale(${store.zoom}) translate(${store.pan.x}px, ${store.pan.y}px)`,
@@ -156,7 +146,12 @@ export function MindMapView({ tasks, selectedTaskId, onSelectTask }: MindMapView
           height: canvasH,
         }}
       >
-        <MindMapEdges edges={layout.edges} width={canvasW} height={canvasH} />
+        <MindMapEdges
+          edges={layout.edges}
+          resourceEdges={layout.resourceEdges}
+          width={canvasW}
+          height={canvasH}
+        />
         {layout.nodes.map((node) => (
           <div key={node.id} data-mindmap-node>
             <MindMapNode
@@ -166,6 +161,14 @@ export function MindMapView({ tasks, selectedTaskId, onSelectTask }: MindMapView
               onToggleCollapse={store.toggleCollapsed}
             />
           </div>
+        ))}
+        {layout.resourceNodes.map((rn) => (
+          <MindMapResourceCard
+            key={rn.id}
+            layout={rn}
+            onPreview={openPreview}
+            onUnlink={unlinkResource}
+          />
         ))}
       </div>
     </div>

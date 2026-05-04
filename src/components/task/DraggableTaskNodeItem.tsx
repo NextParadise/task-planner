@@ -3,6 +3,7 @@ import { GripVertical, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { cn } from '@/utils/cn';
 import { useTaskStore } from '@/store/taskStore';
+import { hasDraggedResource, getDraggedResourceId } from '@/utils/resourceDragHelper';
 import type { TaskTreeNode } from '@/utils/treeHelper';
 import { countTaskStats } from '@/utils/treeHelper';
 import { ScheduleBadge } from './ScheduleBadge';
@@ -69,6 +70,7 @@ export function DraggableTaskNodeItem({ node, depth, isRoot, activeId, overId, i
   const bottomActive = overId === `task:${node.id}:bottom`;
 
   const [editTitle, setEditTitle] = useState(node.title);
+  const [resDragOver, setResDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -103,13 +105,21 @@ export function DraggableTaskNodeItem({ node, depth, isRoot, activeId, overId, i
         ref={setBodyRef}
         className={cn(
           'group flex items-center gap-1 rounded-md py-1.5 pr-2 outline-none transition-colors',
-          !bodyActive && !isSelected && 'border-l-2 border-transparent hover:bg-slate-100',
-          !bodyActive && isSelected && 'border-l-2 border-blue-500 bg-blue-50',
+          !bodyActive && !resDragOver && !isSelected && 'border-l-2 border-transparent hover:bg-slate-100',
+          !bodyActive && !resDragOver && isSelected && 'border-l-2 border-blue-500 bg-blue-50',
           bodyActive && !isInvalid && 'border-l-2 border-blue-400 bg-blue-50 ring-2 ring-blue-300',
           bodyActive && isInvalid && 'border-l-2 border-red-400 bg-red-50 ring-2 ring-red-300',
+          resDragOver && 'border-l-2 border-emerald-400 bg-emerald-50 ring-2 ring-emerald-300',
         )}
         style={{ paddingLeft: `${depth * 24 + 8}px` }}
         onClick={() => { if (!activeId) selectTask(node.id); }}
+        onDragOver={(e) => { if (hasDraggedResource(e)) { e.preventDefault(); setResDragOver(true); } }}
+        onDragLeave={() => setResDragOver(false)}
+        onDrop={(e) => {
+          setResDragOver(false);
+          const rid = getDraggedResourceId(e);
+          if (rid) { e.preventDefault(); useTaskStore.getState().linkResource(node.id, rid); }
+        }}
       >
         {/* 拖拽 handle */}
         <button

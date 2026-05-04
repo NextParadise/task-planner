@@ -1,4 +1,4 @@
-import type { TaskNode } from '@/types';
+import type { TaskNode, Resource } from '@/types';
 
 export interface MindMapNodeLayout {
   id: string;
@@ -26,14 +26,38 @@ export interface MindMapEdgeLayout {
   toY: number;
 }
 
+export interface MindMapResourceLayout {
+  id: string;
+  resourceId: string;
+  taskId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  resource: Resource;
+}
+
+export interface MindMapResourceEdgeLayout {
+  id: string;
+  taskId: string;
+  resourceId: string;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+}
+
 export interface MindMapLayoutResult {
   nodes: MindMapNodeLayout[];
   edges: MindMapEdgeLayout[];
+  resourceNodes: MindMapResourceLayout[];
+  resourceEdges: MindMapResourceEdgeLayout[];
   bounds: { minX: number; minY: number; maxX: number; maxY: number; width: number; height: number };
 }
 
 interface LayoutOptions {
   collapsedIds: Set<string>;
+  resources?: Resource[];
   nodeWidth?: number;
   nodeHeight?: number;
   horizontalGap?: number;
@@ -44,22 +68,25 @@ interface TreeItem {
   task: TaskNode;
   children: TreeItem[];
   subtreeHeight: number;
+  resourceCount: number;
 }
 
 const DEFAULTS = { nodeWidth: 220, nodeHeight: 76, horizontalGap: 120, verticalGap: 28 };
+const RES_WIDTH = 180;
+const RES_HEIGHT = 42;
+const RES_GAP = 6;
+const MAX_VISIBLE_RES = 3;
 
-/** 从扁平任务列表构建内部树 */
 function buildTree(tasks: TaskNode[]): TreeItem[] {
   const map = new Map<string, TreeItem>();
   const roots: TreeItem[] = [];
-  for (const t of tasks) map.set(t.id, { task: t, children: [], subtreeHeight: 0 });
+  for (const t of tasks) {
+    map.set(t.id, { task: t, children: [], subtreeHeight: 0, resourceCount: Math.min(t.linkedResourceIds.length, MAX_VISIBLE_RES + 1) });
+  }
   for (const t of tasks) {
     const item = map.get(t.id)!;
-    if (t.parentId === null) {
-      roots.push(item);
-    } else {
-      map.get(t.parentId)?.children.push(item);
-    }
+    if (t.parentId === null) roots.push(item);
+    else map.get(t.parentId)?.children.push(item);
   }
   const sortChildren = (items: TreeItem[]) => {
     items.sort((a, b) => a.task.order - b.task.order);
@@ -69,23 +96,32 @@ function buildTree(tasks: TaskNode[]): TreeItem[] {
   return roots;
 }
 
-/** 第一趟：自底向上计算子树高度 */
-function calcHeight(item: TreeItem, collapsed: Set<string>, nh: number, vg: number): number {
+/** 资源区域占用的额外高度 */
+function resExtraHeight(count: number): number {
+  if (count === 0) return 0;
+  const visible = Math.min(count, MAX_VISIBLE_RES);
+  const hasMore = count > MAX_VISIBLE_RES;
+  const rows = visible + (hasMore ? 1 : 0);
+  return rows * RES_HEIGHT + rows * RES_GAP;
+}
+
+function calcHeight(item: TreeItem, collapsed: Set<string>, nh: number, vg: number, hasResources: boolean): number {
+  const resH = hasResources ? resExtraHeight(item.resourceCount) : 0;
+  const nodeTotal = nh + resH;
   const visibleChildren = collapsed.has(item.task.id) ? [] : item.children;
   if (visibleChildren.length === 0) {
-    item.subtreeHeight = nh;
-    return nh;
+    item.subtreeHeight = nodeTotal;
+    return nodeTotal;
   }
   let total = 0;
   for (let i = 0; i < visibleChildren.length; i++) {
     if (i > 0) total += vg;
-    total += calcHeight(visibleChildren[i], collapsed, nh, vg);
+    total += calcHeight(visibleChildren[i], collapsed, nh, vg, hasResources);
   }
-  item.subtreeHeight = Math.max(nh, total);
+  item.subtreeHeight = Math.max(nodeTotal, total);
   return item.subtreeHeight;
 }
 
-/** 第二趟：自顶向下分配坐标 */
 function assignPositions(
   item: TreeItem,
   depth: number,
@@ -93,22 +129,23 @@ function assignPositions(
   collapsed: Set<string>,
   opts: Required<typeof DEFAULTS>,
   nodes: MindMapNodeLayout[],
-  edges: MindMapEdgeLayout[]
+  edges: MindMapEdgeLayout[],
+  hasResources: boolean
 ) {
   const { nodeWidth, nodeHeight, horizontalGap, verticalGap } = opts;
   const x = depth * (nodeWidth + horizontalGap);
   const isCollapsed = collapsed.has(item.task.id);
   const visibleChildren = isCollapsed ? [] : item.children;
+  const resH = hasResources ? resExtraHeight(item.resourceCount) : 0;
+  const nodeTotal = nodeHeight + resH;
 
-  // 父节点 y 居中于子树高度
-  const y = yStart + (item.subtreeHeight - nodeHeight) / 2;
+  const y = yStart + (item.subtreeHeight - nodeTotal) / 2;
 
   nodes.push({
     id: item.task.id,
     taskId: item.task.id,
     title: item.task.title,
-    x,
-    y,
+    x, y,
     width: nodeWidth,
     height: nodeHeight,
     depth,
@@ -119,12 +156,12 @@ function assignPositions(
     task: item.task,
   });
 
-  // 递归子节点
   let cursor = yStart;
   for (const child of visibleChildren) {
-    assignPositions(child, depth + 1, cursor, collapsed, opts, nodes, edges);
-    // 添加边：父节点右侧中点 → 子节点左侧中点
-    const childY = cursor + (child.subtreeHeight - nodeHeight) / 2;
+    assignPositions(child, depth + 1, cursor, collapsed, opts, nodes, edges, hasResources);
+    const childResH = hasResources ? resExtraHeight(child.resourceCount) : 0;
+    const childNodeTotal = nodeHeight + childResH;
+    const childY = cursor + (child.subtreeHeight - childNodeTotal) / 2;
     edges.push({
       id: `${item.task.id}->${child.task.id}`,
       fromId: item.task.id,
@@ -138,39 +175,70 @@ function assignPositions(
   }
 }
 
-/** 主入口：任务列表 → 思维导图布局 */
 export function buildMindMapLayout(
   tasks: TaskNode[],
   options: LayoutOptions
 ): MindMapLayoutResult {
   const opts = { ...DEFAULTS, ...options };
   const roots = buildTree(tasks);
-
-  if (roots.length === 0) {
-    return {
-      nodes: [],
-      edges: [],
-      bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 },
-    };
+  const hasResources = !!options.resources && options.resources.length > 0;
+  const resourceMap = new Map<string, Resource>();
+  if (options.resources) {
+    for (const r of options.resources) resourceMap.set(r.id, r);
   }
 
-  // 第一趟：计算高度
-  for (const root of roots) {
-    calcHeight(root, options.collapsedIds, opts.nodeHeight, opts.verticalGap);
-  }
+  const empty: MindMapLayoutResult = {
+    nodes: [], edges: [], resourceNodes: [], resourceEdges: [],
+    bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 },
+  };
+  if (roots.length === 0) return empty;
 
-  // 第二趟：分配位置
+  for (const root of roots) calcHeight(root, options.collapsedIds, opts.nodeHeight, opts.verticalGap, hasResources);
+
   const nodes: MindMapNodeLayout[] = [];
   const edges: MindMapEdgeLayout[] = [];
   let cursor = 0;
-
-  // 根节点的 parentId 为 null，跳过虚拟根直接布局
   for (const root of roots) {
-    assignPositions(root, 0, cursor, options.collapsedIds, opts, nodes, edges);
+    assignPositions(root, 0, cursor, options.collapsedIds, opts, nodes, edges, hasResources);
     cursor += root.subtreeHeight + opts.verticalGap;
   }
 
-  // 计算边界
+  // 生成资源布局
+  const resourceNodes: MindMapResourceLayout[] = [];
+  const resourceEdges: MindMapResourceEdgeLayout[] = [];
+
+  if (hasResources) {
+    for (const node of nodes) {
+      const task = node.task;
+      if (task.linkedResourceIds.length === 0) continue;
+      const visibleIds = task.linkedResourceIds.slice(0, MAX_VISIBLE_RES);
+      const resX = node.x + (node.width - RES_WIDTH) / 2;
+      let resY = node.y + node.height + RES_GAP;
+
+      for (const rid of visibleIds) {
+        const res = resourceMap.get(rid);
+        if (!res) continue;
+        resourceNodes.push({
+          id: `res:${rid}:${task.id}`,
+          resourceId: rid,
+          taskId: task.id,
+          x: resX, y: resY,
+          width: RES_WIDTH, height: RES_HEIGHT,
+          resource: res,
+        });
+        resourceEdges.push({
+          id: `resedge:${task.id}->${rid}`,
+          taskId: task.id, resourceId: rid,
+          fromX: node.x + node.width / 2,
+          fromY: node.y + node.height,
+          toX: resX + RES_WIDTH / 2,
+          toY: resY,
+        });
+        resY += RES_HEIGHT + RES_GAP;
+      }
+    }
+  }
+
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const n of nodes) {
     minX = Math.min(minX, n.x);
@@ -178,10 +246,13 @@ export function buildMindMapLayout(
     maxX = Math.max(maxX, n.x + n.width);
     maxY = Math.max(maxY, n.y + n.height);
   }
+  for (const r of resourceNodes) {
+    minY = Math.min(minY, r.y);
+    maxY = Math.max(maxY, r.y + r.height);
+  }
 
   return {
-    nodes,
-    edges,
+    nodes, edges, resourceNodes, resourceEdges,
     bounds: { minX, minY, maxX, maxY, width: maxX - minX, height: maxY - minY },
   };
 }
