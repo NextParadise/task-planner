@@ -1,8 +1,53 @@
 // Electron 主进程
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, shell } = require('electron');
 const path = require('path');
 
 const isDev = !app.isPackaged;
+
+function buildMenu() {
+  const template = [
+    {
+      label: '文件',
+      submenu: [
+        {
+          label: '打开数据目录',
+          click: () => {
+            shell.openPath(app.getPath('userData'));
+          },
+        },
+        { type: 'separator' },
+        { role: 'quit', label: '退出' },
+      ],
+    },
+    {
+      label: '视图',
+      submenu: [
+        { role: 'reload', label: '刷新' },
+        { role: 'togglefullscreen', label: '全屏' },
+        { role: 'zoomIn', label: '放大' },
+        { role: 'zoomOut', label: '缩小' },
+        { role: 'resetZoom', label: '重置缩放' },
+      ],
+    },
+    {
+      label: '帮助',
+      submenu: [
+        {
+          label: '关于',
+          click: () => {
+            dialog.showMessageBox({
+              type: 'info',
+              title: '关于 Task Planner',
+              message: 'Task Planner',
+              detail: `版本: ${app.getVersion()}\n数据目录: ${app.getPath('userData')}`,
+            });
+          },
+        },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -25,8 +70,6 @@ function createWindow() {
     win.webContents.openDevTools({ mode: 'detach' });
   } else {
     win.loadFile(path.join(__dirname, '../dist/index.html'));
-    // TODO: remove before final release, used for debugging packaged white screen
-    win.webContents.openDevTools({ mode: 'detach' });
   }
 
   // 渲染进程错误日志
@@ -60,7 +103,11 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  console.log('userData path:', app.getPath('userData'));
+  buildMenu();
+  createWindow();
+});
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
