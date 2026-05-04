@@ -14,8 +14,6 @@ interface MindMapNodeProps {
   selected: boolean;
   onSelect: (taskId: string) => void;
   onToggleCollapse: (taskId: string) => void;
-  /** 被拖拽的任务 id 及其后代 id 集合，用于虚化 */
-  dragFadedIds?: Set<string>;
 }
 
 const statusStyles: Record<string, { bg: string; text: string; label: string }> = {
@@ -25,7 +23,7 @@ const statusStyles: Record<string, { bg: string; text: string; label: string }> 
   paused: { bg: 'bg-amber-100', text: 'text-amber-600', label: '暂停' },
 };
 
-export function MindMapNode({ node, selected, onSelect, onToggleCollapse, dragFadedIds }: MindMapNodeProps) {
+export function MindMapNode({ node, selected, onSelect, onToggleCollapse }: MindMapNodeProps) {
   const { addChildTask, addSiblingTask, deleteTask, updateTaskField, linkResource } = useTaskStore();
   const st = statusStyles[node.task.status] ?? statusStyles.todo;
   const overdue = isOverdue(node.task);
@@ -33,7 +31,6 @@ export function MindMapNode({ node, selected, onSelect, onToggleCollapse, dragFa
   const hasResources = node.task.linkedResourceIds.length > 0;
   const hasReminder = node.task.schedule?.reminderAt !== undefined;
   const isRoot = node.task.parentId === null;
-  const isFaded = dragFadedIds?.has(node.taskId) ?? false;
 
   const [menuVisible, setMenuVisible] = useState(false);
   const closeTimer = useRef<number | null>(null);
@@ -91,7 +88,6 @@ export function MindMapNode({ node, selected, onSelect, onToggleCollapse, dragFa
         selected ? 'border-blue-500 ring-2 ring-blue-200' : 'border-slate-200',
         resDragOver && 'ring-2 ring-emerald-400 bg-emerald-50',
         isBodyOver && !resDragOver && 'ring-2 ring-blue-400 bg-blue-50',
-        isFaded && 'opacity-30 pointer-events-none',
       )}
       style={{ transform: `translate(${node.x}px, ${node.y}px)`, width: node.width, minHeight: node.height }}
       onClick={() => { if (!editing) onSelect(node.taskId); }}
@@ -114,7 +110,7 @@ export function MindMapNode({ node, selected, onSelect, onToggleCollapse, dragFa
         <GripVertical size={12} />
       </button>
 
-      {menuVisible && !editing && !isFaded && (
+      {menuVisible && !editing && (
         <MindMapNodeToolbar
           onEdit={() => { setEditTitle(node.title); setEditing(true); }}
           onAddChild={() => addChildTask(node.id)}

@@ -12,7 +12,7 @@ import {
   type CollisionDetection,
   type Collision,
 } from '@dnd-kit/core';
-import { GripVertical, Network } from 'lucide-react';
+import { Network } from 'lucide-react';
 import type { TaskNode, Resource } from '@/types';
 import { buildMindMapLayout } from '@/utils/mindMapLayout';
 import { useMindMapStore } from '@/store/mindMapStore';
@@ -23,6 +23,7 @@ import { MindMapNode } from './MindMapNode';
 import { MindMapEdges } from './MindMapEdges';
 import { MindMapToolbar } from './MindMapToolbar';
 import { MindMapResourceCard } from './MindMapResourceCard';
+import { MindMapDragOverlay } from './MindMapDragOverlay';
 
 interface MindMapViewProps {
   tasks: TaskNode[];
@@ -93,7 +94,7 @@ export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: 
 
   const activeTaskId = activeDragId?.startsWith('mm-drag:') ? activeDragId.slice(8) : null;
 
-  // 拖拽节点及其后代的 id 集合（用于虚化）
+  // 拖拽节点及其后代的 id 集合
   const dragFadedIds = useMemo(() => {
     if (!activeTaskId) return new Set<string>();
     const descendants = collectDescendantIdsSync(flat, activeTaskId);
@@ -104,6 +105,41 @@ export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: 
   const layout = useMemo(
     () => buildMindMapLayout(tasks, { collapsedIds: store.collapsedIds, resources }),
     [tasks, store.collapsedIds, resources]
+  );
+
+  // 拖拽时从画布中过滤掉被拖的节点/边，并为 DragOverlay 构建子树布局
+  const visibleNodes = useMemo(
+    () => dragFadedIds.size ? layout.nodes.filter((n) => !dragFadedIds.has(n.taskId)) : layout.nodes,
+    [layout.nodes, dragFadedIds]
+  );
+  const visibleEdges = useMemo(
+    () => dragFadedIds.size
+      ? layout.edges.filter((e) => !dragFadedIds.has(e.fromId) && !dragFadedIds.has(e.toId))
+      : layout.edges,
+    [layout.edges, dragFadedIds]
+  );
+  const visibleResNodes = useMemo(
+    () => dragFadedIds.size
+      ? layout.resourceNodes.filter((r) => !dragFadedIds.has(r.taskId))
+      : layout.resourceNodes,
+    [layout.resourceNodes, dragFadedIds]
+  );
+  const visibleResEdges = useMemo(
+    () => dragFadedIds.size
+      ? layout.resourceEdges.filter((r) => !dragFadedIds.has(r.taskId))
+      : layout.resourceEdges,
+    [layout.resourceEdges, dragFadedIds]
+  );
+  // 被拖子树的节点和边（给 DragOverlay 渲染）
+  const overlayNodes = useMemo(
+    () => dragFadedIds.size ? layout.nodes.filter((n) => dragFadedIds.has(n.taskId)) : [],
+    [layout.nodes, dragFadedIds]
+  );
+  const overlayEdges = useMemo(
+    () => dragFadedIds.size
+      ? layout.edges.filter((e) => dragFadedIds.has(e.fromId) && dragFadedIds.has(e.toId))
+      : [],
+    [layout.edges, dragFadedIds]
   );
 
   const canvasW = layout.bounds.width + 400;
@@ -282,30 +318,26 @@ export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: 
             height: canvasH,
           }}
         >
-          <MindMapEdges edges={layout.edges} resourceEdges={layout.resourceEdges} width={canvasW} height={canvasH} />
-          {layout.nodes.map((nd) => (
+          <MindMapEdges edges={visibleEdges} resourceEdges={visibleResEdges} width={canvasW} height={canvasH} />
+          {visibleNodes.map((nd) => (
             <div key={nd.id} data-mindmap-node>
               <MindMapNode
                 node={nd}
                 selected={selectedTaskId === nd.taskId}
                 onSelect={onSelectTask}
                 onToggleCollapse={store.toggleCollapsed}
-                dragFadedIds={dragFadedIds}
               />
             </div>
           ))}
-          {layout.resourceNodes.map((rn) => (
+          {visibleResNodes.map((rn) => (
             <MindMapResourceCard key={rn.id} layout={rn} onPreview={openPreview} onUnlink={unlinkResource} />
           ))}
           <RootDropZone active={!!activeDragId} isOver={overId === 'root:bottom'} />
         </div>
 
         <DragOverlay dropAnimation={null}>
-          {activeDragId ? (
-            <div className="flex items-center gap-1.5 rounded-md border border-blue-300 bg-white/95 px-3 py-1.5 text-sm text-slate-700 shadow-lg">
-              <GripVertical size={12} className="text-slate-400" />
-              {activeTaskId ? flat.find((t) => t.id === activeTaskId)?.title : ''}
-            </div>
+          {activeDragId && overlayNodes.length > 0 ? (
+            <MindMapDragOverlay nodes={overlayNodes} edges={overlayEdges} />
           ) : null}
         </DragOverlay>
       </div>
