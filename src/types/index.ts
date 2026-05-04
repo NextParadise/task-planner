@@ -42,3 +42,19 @@ export interface Resource {
   noteContent?: string;
   createdAt: number;
 }
+
+export interface TaskTemplate {
+  id: string;
+  name: string;
+  description?: string;
+  createdAt: number;
+  updatedAt: number;
+  nodes: TaskTemplateNode[];
+}
+
+export interface TaskTemplateNode {
+  title: string;
+  description?: string;
+  status?: TaskStatus;
+  children?: TaskTemplateNode[];
+}

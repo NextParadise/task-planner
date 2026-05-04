@@ -4,6 +4,8 @@ import { Home } from '@/pages/Home';
 import { Project } from '@/pages/Project';
 import { NotificationBanner } from '@/components/layout/NotificationBanner';
 import { ReminderToastHost } from '@/components/layout/ReminderToastHost';
+import { PWAUpdateBanner } from '@/components/layout/PWAUpdateBanner';
+import { OfflineBanner } from '@/components/layout/OfflineBanner';
 import { useReminderStore } from '@/store/reminderStore';
 import { useFocusTimerStore } from '@/store/focusTimerStore';
 
@@ -18,6 +20,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50">
+      <PWAUpdateBanner />
+      <OfflineBanner />
       <NotificationBanner />
       <ReminderToastHost />
       <BrowserRouter>

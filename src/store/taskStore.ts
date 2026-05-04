@@ -38,6 +38,11 @@ interface TaskState {
     id: string,
     schedulePatch: Partial<NonNullable<TaskNode['schedule']>>
   ) => Promise<void>;
+  moveTask: (
+    taskId: string,
+    newParentId: string | null,
+    newIndex: number
+  ) => Promise<void>;
 }
 
 async function refreshTree(
@@ -228,5 +233,26 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     const result = await refreshTree(currentProjectId, expandedIds);
     set(result);
     await useReminderStore.getState().refresh(currentProjectId);
+  },
+
+  moveTask: async (taskId, newParentId, newIndex) => {
+    const { currentProjectId, expandedIds } = get();
+    if (!currentProjectId) return;
+    try {
+      await taskDb.moveTask({ taskId, newParentId, newIndex });
+      // 确保新 parent 展开
+      if (newParentId) {
+        const next = new Set(expandedIds);
+        next.add(newParentId);
+        const result = await refreshTree(currentProjectId, next);
+        for (const id of next) result.expandedIds.add(id);
+        set(result);
+      } else {
+        const result = await refreshTree(currentProjectId, expandedIds);
+        set(result);
+      }
+    } catch (err) {
+      console.error('moveTask failed:', err);
+    }
   },
 }));

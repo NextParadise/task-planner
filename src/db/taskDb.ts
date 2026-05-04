@@ -132,3 +132,59 @@ function collectDescendantIdsFromFlat(
   }
   return result;
 }
+
+/** 移动任务到新位置，防止循环父子 */
+export async function moveTask(input: {
+  taskId: string;
+  newParentId: string | null;
+  newIndex: number;
+}): Promise<void> {
+  const { taskId, newParentId, newIndex } = input;
+  const task = await db.tasks.get(taskId);
+  if (!task) return;
+
+  // 防止移到自己的子孙下
+  if (newParentId !== null) {
+    const allTasks = await db.tasks.where('projectId').equals(task.projectId).toArray();
+    const descendants = collectDescendantIdsFromFlat(allTasks, taskId);
+    if (descendants.includes(newParentId) || newParentId === taskId) {
+      throw new Error('不能将任务移动到自己的子孙节点下');
+    }
+  }
+
+  const now = Date.now();
+  await db.transaction('rw', db.tasks, async () => {
+    // 从旧 parent 移除并重排
+    const oldSiblings = await db.tasks
+      .where('projectId').equals(task.projectId)
+      .filter((t) => t.parentId === task.parentId && t.id !== taskId)
+      .toArray();
+    oldSiblings.sort((a, b) => a.order - b.order);
+    for (let i = 0; i < oldSiblings.length; i++) {
+      await db.tasks.update(oldSiblings[i].id, { order: i, updatedAt: now });
+    }
+
+    // 获取新 parent 的子节点（不含被移动的）
+    const newSiblings = await db.tasks
+      .where('projectId').equals(task.projectId)
+      .filter((t) => t.parentId === newParentId && t.id !== taskId)
+      .toArray();
+    newSiblings.sort((a, b) => a.order - b.order);
+
+    // 插入到 newIndex
+    const clamped = Math.max(0, Math.min(newIndex, newSiblings.length));
+    newSiblings.splice(clamped, 0, task);
+
+    for (let i = 0; i < newSiblings.length; i++) {
+      if (newSiblings[i].id === taskId) {
+        await db.tasks.update(newSiblings[i].id, {
+          order: i,
+          parentId: newParentId,
+          updatedAt: now,
+        });
+      } else {
+        await db.tasks.update(newSiblings[i].id, { order: i, updatedAt: now });
+      }
+    }
+  });
+}

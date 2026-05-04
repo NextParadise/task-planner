@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, List, Network } from 'lucide-react';
+import { ArrowLeft, List, Network, BookOpen } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useProjectStore } from '@/store/projectStore';
 import { useTaskStore } from '@/store/taskStore';
@@ -9,10 +9,11 @@ import { useReminderStore } from '@/store/reminderStore';
 import { useMindMapStore } from '@/store/mindMapStore';
 import { Button } from '@/components/ui/Button';
 import { ThreeColumnLayout } from '@/components/layout/ThreeColumnLayout';
-import { TaskTree } from '@/components/task/TaskTree';
+import { DraggableTaskTree } from '@/components/task/DraggableTaskTree';
 import { TaskDetailPanel } from '@/components/task/TaskDetailPanel';
 import { ResourceLibrary } from '@/components/resource/ResourceLibrary';
 import { MindMapView } from '@/components/mindmap/MindMapView';
+import { TemplateDialog } from '@/components/template/TemplateDialog';
 
 export function Project() {
   const { id } = useParams<{ id: string }>();
@@ -23,6 +24,7 @@ export function Project() {
   const { loadResources } = useResourceStore();
   const { refresh: refreshReminders } = useReminderStore();
   const { selectedView, setSelectedView, hydrate } = useMindMapStore();
+  const [templateOpen, setTemplateOpen] = useState(false);
 
   useEffect(() => {
     hydrate();
@@ -79,6 +81,15 @@ export function Project() {
           {project?.name ?? '加载中…'}
         </h1>
         {viewToggle}
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setTemplateOpen(true)}
+          title="任务模板"
+        >
+          <BookOpen size={14} className="mr-1" />
+          模板
+        </Button>
       </header>
 
       {/* 三栏布局 */}
@@ -87,7 +98,7 @@ export function Project() {
           left={id ? <ResourceLibrary projectId={id} /> : null}
           center={
             selectedView === 'tree' ? (
-              <TaskTree />
+              <DraggableTaskTree />
             ) : (
               <MindMapView
                 tasks={flat}
@@ -99,6 +110,14 @@ export function Project() {
           right={<TaskDetailPanel />}
         />
       </div>
+
+      {id && (
+        <TemplateDialog
+          open={templateOpen}
+          onOpenChange={setTemplateOpen}
+          projectId={id}
+        />
+      )}
     </div>
   );
 }
