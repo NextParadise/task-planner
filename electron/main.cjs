@@ -25,7 +25,20 @@ function createWindow() {
     win.webContents.openDevTools({ mode: 'detach' });
   } else {
     win.loadFile(path.join(__dirname, '../dist/index.html'));
+    // TODO: remove before final release, used for debugging packaged white screen
+    win.webContents.openDevTools({ mode: 'detach' });
   }
+
+  // 渲染进程错误日志
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
+    console.error('did-fail-load:', errorCode, errorDescription, validatedURL);
+  });
+  win.webContents.on('render-process-gone', (_event, details) => {
+    console.error('render-process-gone:', details);
+  });
+  win.webContents.on('unresponsive', () => {
+    console.error('renderer unresponsive');
+  });
 
   // 外部链接通过系统浏览器打开，不在窗口内导航
   win.webContents.setWindowOpenHandler(({ url }) => {

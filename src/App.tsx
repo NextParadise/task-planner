@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { HashRouter, Routes, Route } from 'react-router-dom';
 import { Home } from '@/pages/Home';
 import { Project } from '@/pages/Project';
 import { NotificationBanner } from '@/components/layout/NotificationBanner';
@@ -24,12 +24,12 @@ export default function App() {
       <OfflineBanner />
       <NotificationBanner />
       <ReminderToastHost />
-      <BrowserRouter>
+      <HashRouter>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/project/:id" element={<Project />} />
         </Routes>
-      </BrowserRouter>
+      </HashRouter>
     </div>
   );
 }

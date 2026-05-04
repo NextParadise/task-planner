@@ -7,8 +7,9 @@ function isElectronRuntime() {
 }
 
 export function registerSW() {
-  // Electron 通过 file:// 加载，不支持 service worker，直接跳过
+  // Electron 或 file:// 协议下不注册 SW
   if (isElectronRuntime()) return;
+  if (typeof window !== 'undefined' && window.location.protocol === 'file:') return;
 
   if ('serviceWorker' in navigator && import.meta.env.PROD) {
     window.addEventListener('load', () => {
