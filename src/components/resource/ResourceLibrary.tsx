@@ -3,6 +3,7 @@ import { Plus, Search, FolderOpen, Upload } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useResourceStore } from '@/store/resourceStore';
 import { useTaskStore } from '@/store/taskStore';
+import { RESOURCE_DRAG_MIME } from '@/utils/resourceDragHelper';
 import { Select } from '@/components/ui/Select';
 import { ResourceCard } from './ResourceCard';
 import { ResourceFormDialog } from './ResourceFormDialog';
@@ -61,23 +62,32 @@ export function ResourceLibrary({ projectId }: ResourceLibraryProps) {
     }
   };
 
+  // 只拦截外部文件拖入，不拦截内部资源卡片拖出
+  const isExternalFileDrag = (e: React.DragEvent) =>
+    e.dataTransfer.types.includes('Files') &&
+    !Array.from(e.dataTransfer.types).includes(RESOURCE_DRAG_MIME);
+
   const handleDragEnter = (e: React.DragEvent) => {
+    if (!isExternalFileDrag(e)) return;
     e.preventDefault();
     dragCounter.current++;
     setDragging(true);
   };
 
   const handleDragLeave = (e: React.DragEvent) => {
+    if (!isExternalFileDrag(e)) return;
     e.preventDefault();
     dragCounter.current--;
     if (dragCounter.current === 0) setDragging(false);
   };
 
   const handleDragOver = (e: React.DragEvent) => {
+    if (!isExternalFileDrag(e)) return;
     e.preventDefault();
   };
 
   const handleDrop = async (e: React.DragEvent) => {
+    if (!isExternalFileDrag(e)) return;
     e.preventDefault();
     dragCounter.current = 0;
     setDragging(false);

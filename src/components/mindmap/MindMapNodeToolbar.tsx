@@ -1,10 +1,11 @@
-import { Pencil, Plus, CornerDownRight, Trash2, ChevronRight, RotateCw } from 'lucide-react';
+import { Pencil, Plus, CornerDownRight, Trash2, ChevronRight, RotateCw, StickyNote } from 'lucide-react';
 import type { TaskStatus } from '@/types';
 
 interface MindMapNodeToolbarProps {
   onEdit: () => void;
   onAddChild: () => void;
   onAddSibling: () => void;
+  onAddNote: () => void;
   onDelete: () => void;
   onCycleStatus: () => void;
   onToggleCollapse?: () => void;
@@ -30,7 +31,7 @@ const statusLabel: Record<string, string> = {
 };
 
 export function MindMapNodeToolbar({
-  onEdit, onAddChild, onAddSibling, onDelete,
+  onEdit, onAddChild, onAddSibling, onAddNote, onDelete,
   onCycleStatus, onToggleCollapse, isCollapsed, isRoot, status,
   onMouseEnter, onMouseLeave,
 }: MindMapNodeToolbarProps) {
@@ -48,6 +49,7 @@ export function MindMapNodeToolbar({
       <Btn title="编辑标题" onClick={onEdit}><Pencil size={11} /></Btn>
       <Btn title="添加子任务" onClick={onAddChild}><Plus size={11} /></Btn>
       <Btn title="添加同级任务" onClick={onAddSibling}><CornerDownRight size={11} /></Btn>
+      <Btn title="添加笔记" onClick={onAddNote}><StickyNote size={11} /></Btn>
       <Btn title={statusLabel[status]} onClick={onCycleStatus}><RotateCw size={11} /></Btn>
       {onToggleCollapse && (
         <Btn title={isCollapsed ? '展开' : '折叠'} onClick={onToggleCollapse}>

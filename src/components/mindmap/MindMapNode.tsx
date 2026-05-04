@@ -5,6 +5,7 @@ import { cn } from '@/utils/cn';
 import { isOverdue, isDueSoon } from '@/utils/timeHelper';
 import { hasDraggedResource, getDraggedResourceId } from '@/utils/resourceDragHelper';
 import { useTaskStore } from '@/store/taskStore';
+import { useResourceStore } from '@/store/resourceStore';
 import { MindMapNodeToolbar, nextStatus } from './MindMapNodeToolbar';
 import type { MindMapNodeLayout } from '@/utils/mindMapLayout';
 import type { TaskStatus } from '@/types';
@@ -25,6 +26,7 @@ const statusStyles: Record<string, { bg: string; text: string; label: string }> 
 
 export function MindMapNode({ node, selected, onSelect, onToggleCollapse }: MindMapNodeProps) {
   const { addChildTask, addSiblingTask, deleteTask, updateTaskField, linkResource } = useTaskStore();
+  const { addResource } = useResourceStore();
   const st = statusStyles[node.task.status] ?? statusStyles.todo;
   const overdue = isOverdue(node.task);
   const dueSoon = isDueSoon(node.task);
@@ -67,6 +69,17 @@ export function MindMapNode({ node, selected, onSelect, onToggleCollapse }: Mind
   };
 
   const handleDelete = () => { if (confirm('确定删除该任务及其所有子任务吗？')) deleteTask(node.id); };
+
+  const handleAddNote = async () => {
+    const res = await addResource({
+      projectId: node.task.projectId,
+      type: 'note',
+      title: `${node.title} - 笔记`,
+      tags: [],
+      noteContent: '',
+    });
+    await linkResource(node.taskId, res.id);
+  };
 
   const onResDragOver = (e: React.DragEvent) => {
     if (hasDraggedResource(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setResDragOver(true); }
@@ -115,6 +128,7 @@ export function MindMapNode({ node, selected, onSelect, onToggleCollapse }: Mind
           onEdit={() => { setEditTitle(node.title); setEditing(true); }}
           onAddChild={() => addChildTask(node.id)}
           onAddSibling={() => addSiblingTask(node.id)}
+          onAddNote={handleAddNote}
           onDelete={handleDelete}
           onCycleStatus={handleCycleStatus}
           onToggleCollapse={node.hasChildren ? () => onToggleCollapse(node.taskId) : undefined}
