@@ -6,10 +6,11 @@ import {
   useSensor,
   useSensors,
   useDroppable,
-  pointerWithin,
   type DragStartEvent,
   type DragEndEvent,
   type DragOverEvent,
+  type CollisionDetection,
+  type Collision,
 } from '@dnd-kit/core';
 import { GripVertical, Network } from 'lucide-react';
 import type { TaskNode, Resource } from '@/types';
@@ -17,7 +18,7 @@ import { buildMindMapLayout } from '@/utils/mindMapLayout';
 import { useMindMapStore } from '@/store/mindMapStore';
 import { useResourcePreviewStore } from '@/store/resourcePreviewStore';
 import { useTaskStore } from '@/store/taskStore';
-import { parseDropId, isInvalidDrop } from '@/utils/dragHelper';
+import { parseDropId, isInvalidDrop, collectDescendantIdsSync } from '@/utils/dragHelper';
 import { MindMapNode } from './MindMapNode';
 import { MindMapEdges } from './MindMapEdges';
 import { MindMapToolbar } from './MindMapToolbar';
@@ -47,6 +48,39 @@ function RootDropZone({ active, isOver }: { active: boolean; isOver: boolean }) 
   );
 }
 
+/** 自定义碰撞检测：直接用 droppable DOM 元素的屏幕 rect 判断指针命中 */
+function createScaledCollision(
+  _containerRef: React.RefObject<HTMLDivElement | null>,
+  _zoomRef: React.RefObject<number>,
+  _panRef: React.RefObject<{ x: number; y: number }>
+): CollisionDetection {
+  return ({ droppableContainers, pointerCoordinates }) => {
+    if (!pointerCoordinates) return [];
+
+    const collisions: Collision[] = [];
+
+    for (const droppable of droppableContainers) {
+      const el = droppable.node.current;
+      if (!el) continue;
+
+      const elRect = el.getBoundingClientRect();
+      if (
+        pointerCoordinates.x >= elRect.left &&
+        pointerCoordinates.x <= elRect.right &&
+        pointerCoordinates.y >= elRect.top &&
+        pointerCoordinates.y <= elRect.bottom
+      ) {
+        collisions.push({
+          id: droppable.id,
+          data: { droppableContainer: droppable, value: 0 },
+        });
+      }
+    }
+
+    return collisions;
+  };
+}
+
 export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: MindMapViewProps) {
   const store = useMindMapStore();
   const { openPreview } = useResourcePreviewStore();
@@ -54,11 +88,18 @@ export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: 
   const containerRef = useRef<HTMLDivElement>(null);
   const panning = useRef<{ startX: number; startY: number; startPan: { x: number; y: number } } | null>(null);
 
-  // 任务拖拽状态
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
 
   const activeTaskId = activeDragId?.startsWith('mm-drag:') ? activeDragId.slice(8) : null;
+
+  // 拖拽节点及其后代的 id 集合（用于虚化）
+  const dragFadedIds = useMemo(() => {
+    if (!activeTaskId) return new Set<string>();
+    const descendants = collectDescendantIdsSync(flat, activeTaskId);
+    descendants.add(activeTaskId);
+    return descendants;
+  }, [activeTaskId, flat]);
 
   const layout = useMemo(
     () => buildMindMapLayout(tasks, { collapsedIds: store.collapsedIds, resources }),
@@ -72,38 +113,41 @@ export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: 
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
   );
 
-  // 以鼠标为中心缩放
+  // 给自定义碰撞检测传递的 refs（避免闭包过时）
+  const zoomRef = useRef(store.zoom);
+  zoomRef.current = store.zoom;
+  const panRef = useRef(store.pan);
+  panRef.current = store.pan;
+
+  const collisionDetection = useMemo(
+    () => createScaledCollision(containerRef, zoomRef, panRef),
+    []
+  );
+
   const handleWheel = useCallback(
     (e: React.WheelEvent) => {
       e.preventDefault();
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect) return;
-
       const oldZoom = store.zoom;
       const factor = e.deltaY < 0 ? 1.1 : 0.9;
       const newZoom = clampZoom(oldZoom * factor);
-
       const mouseX = e.clientX - rect.left;
       const mouseY = e.clientY - rect.top;
       const worldX = (mouseX - store.pan.x) / oldZoom;
       const worldY = (mouseY - store.pan.y) / oldZoom;
-
       store.setZoom(newZoom);
       store.setPan({ x: mouseX - worldX * newZoom, y: mouseY - worldY * newZoom });
     },
     [store.zoom, store.pan, store.setZoom, store.setPan]
   );
 
-  // 画布平移：拖拽中/编辑中不允许
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
-      if (e.button !== 0) return;
-      if (activeDragId) return;
+      if (e.button !== 0 || activeDragId) return;
       const target = e.target as HTMLElement;
-      if (target.closest('[data-mindmap-node]') ||
-          target.closest('[data-drag-handle]') ||
-          target.closest('[data-node-menu]') ||
-          target.closest('input, textarea, button, select')) return;
+      if (target.closest('[data-mindmap-node]') || target.closest('[data-drag-handle]') ||
+          target.closest('[data-node-menu]') || target.closest('input, textarea, button, select')) return;
       panning.current = { startX: e.clientX, startY: e.clientY, startPan: { ...store.pan } };
       document.body.style.cursor = 'grabbing';
       document.body.style.userSelect = 'none';
@@ -114,9 +158,10 @@ export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent) => {
       if (!panning.current) return;
-      const dx = e.clientX - panning.current.startX;
-      const dy = e.clientY - panning.current.startY;
-      store.setPan({ x: panning.current.startPan.x + dx, y: panning.current.startPan.y + dy });
+      store.setPan({
+        x: panning.current.startPan.x + (e.clientX - panning.current.startX),
+        y: panning.current.startPan.y + (e.clientY - panning.current.startY),
+      });
     },
     [store.setPan]
   );
@@ -128,7 +173,6 @@ export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: 
     document.body.style.userSelect = '';
   }, []);
 
-  // dnd-kit 任务拖拽
   const handleDragStart = useCallback((e: DragStartEvent) => setActiveDragId(String(e.active.id)), []);
   const handleDragOver = useCallback((e: DragOverEvent) => setOverId(e.over ? String(e.over.id) : null), []);
   const handleDragCancel = useCallback(() => { setActiveDragId(null); setOverId(null); }, []);
@@ -139,23 +183,18 @@ export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: 
     setActiveDragId(null);
     setOverId(null);
     if (!taskId || !dropStr) return;
-
     const parsed = parseDropId(dropStr);
     if (!parsed) return;
     if (parsed.type === 'task' && isInvalidDrop(taskId, parsed.taskId, flat)) return;
 
     if (parsed.type === 'root') {
-      const rootTasks = flat.filter((t) => t.parentId === null).sort((a, b) => a.order - b.order);
-      moveTask(taskId, null, rootTasks.length);
+      moveTask(taskId, null, flat.filter((t) => t.parentId === null).length);
       return;
     }
-
     const target = flat.find((t) => t.id === parsed.taskId);
     if (!target) return;
-
     if (parsed.position === 'body') {
-      const children = flat.filter((t) => t.parentId === parsed.taskId).sort((a, b) => a.order - b.order);
-      moveTask(taskId, parsed.taskId!, children.length);
+      moveTask(taskId, parsed.taskId!, flat.filter((t) => t.parentId === parsed.taskId).length);
     } else {
       const siblings = flat.filter((t) => t.parentId === target.parentId).sort((a, b) => a.order - b.order);
       const idx = siblings.findIndex((t) => t.id === parsed.taskId);
@@ -165,9 +204,8 @@ export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: 
 
   const fitView = useCallback(() => {
     const c = containerRef.current;
-    if (!c || layout.nodes.length === 0) { store.resetPan(); store.resetZoom(); return; }
-    const bw = layout.bounds.width + 80;
-    const bh = layout.bounds.height + 80;
+    if (!c || !layout.nodes.length) { store.resetPan(); store.resetZoom(); return; }
+    const bw = layout.bounds.width + 80, bh = layout.bounds.height + 80;
     const zoom = clampZoom(Math.min(c.clientWidth / bw, c.clientHeight / bh));
     store.setZoom(zoom);
     store.setPan({
@@ -192,7 +230,7 @@ export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: 
     store.collapseAll(tasks.filter((t) => tasks.some((c) => c.parentId === t.id)).map((t) => t.id));
   }, [tasks, store.collapseAll]);
 
-  if (tasks.length === 0) {
+  if (!tasks.length) {
     return (
       <div className="flex h-full items-center justify-center text-slate-400">
         <div className="text-center">
@@ -203,12 +241,10 @@ export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: 
     );
   }
 
-  const activeTitle = activeTaskId ? flat.find((t) => t.id === activeTaskId)?.title : '';
-
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={pointerWithin}
+      collisionDetection={collisionDetection}
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
@@ -247,13 +283,14 @@ export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: 
           }}
         >
           <MindMapEdges edges={layout.edges} resourceEdges={layout.resourceEdges} width={canvasW} height={canvasH} />
-          {layout.nodes.map((node) => (
-            <div key={node.id} data-mindmap-node>
+          {layout.nodes.map((nd) => (
+            <div key={nd.id} data-mindmap-node>
               <MindMapNode
-                node={node}
-                selected={selectedTaskId === node.taskId}
+                node={nd}
+                selected={selectedTaskId === nd.taskId}
                 onSelect={onSelectTask}
                 onToggleCollapse={store.toggleCollapsed}
+                dragFadedIds={dragFadedIds}
               />
             </div>
           ))}
@@ -267,7 +304,7 @@ export function MindMapView({ tasks, resources, selectedTaskId, onSelectTask }: 
           {activeDragId ? (
             <div className="flex items-center gap-1.5 rounded-md border border-blue-300 bg-white/95 px-3 py-1.5 text-sm text-slate-700 shadow-lg">
               <GripVertical size={12} className="text-slate-400" />
-              {activeTitle}
+              {activeTaskId ? flat.find((t) => t.id === activeTaskId)?.title : ''}
             </div>
           ) : null}
         </DragOverlay>

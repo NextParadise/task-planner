@@ -113,7 +113,7 @@ export function DraggableTaskNodeItem({ node, depth, isRoot, activeId, overId, i
         )}
         style={{ paddingLeft: `${depth * 24 + 8}px` }}
         onClick={() => { if (!activeId) selectTask(node.id); }}
-        onDragOver={(e) => { if (hasDraggedResource(e)) { e.preventDefault(); setResDragOver(true); } }}
+        onDragOver={(e) => { if (hasDraggedResource(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setResDragOver(true); } }}
         onDragLeave={() => setResDragOver(false)}
         onDrop={(e) => {
           setResDragOver(false);
