@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { Drawer } from '@/components/ui/Drawer';
 import { Button } from '@/components/ui/Button';
+import { LinkPreview } from './LinkPreview';
 import type { Resource } from '@/types';
 import {
   isImageFile,
@@ -82,6 +83,15 @@ export function ResourcePreviewDialog({
       downloadBlob(resource.fileBlob, resource.fileName);
     }
   };
+
+  // 链接类型用 LinkPreview（不包在 p-4 容器里，让它自己撑满）
+  if (resource.type === 'link' && resource.url) {
+    return (
+      <Drawer open={open} onOpenChange={onOpenChange} title={resource.title}>
+        <LinkPreview resource={resource} />
+      </Drawer>
+    );
+  }
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} title={resource.title}>
@@ -168,25 +178,6 @@ export function ResourcePreviewDialog({
                 </Button>
               </div>
             )}
-          </div>
-        )}
-
-        {/* 链接类型 */}
-        {resource.type === 'link' && resource.url && (
-          <div className="rounded-md bg-slate-50 p-4">
-            <p className="mb-3 break-all text-sm text-slate-600">
-              {resource.url}
-            </p>
-            <a
-              href={resource.url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <Button size="sm">
-                <ExternalLink size={14} className="mr-1" />
-                在新标签页打开
-              </Button>
-            </a>
           </div>
         )}
 
